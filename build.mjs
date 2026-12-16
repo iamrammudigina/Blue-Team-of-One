@@ -15,7 +15,7 @@ const VLABEL={soc:'SOC Operations',ir:'Incident Response',identity:'Identity Sec
 const SLABEL={triage:'Alert triage',automation:'SOC automation',bec:'Business email compromise',
   scams:'Scams & social engineering',containment:'Containment & recovery','token-session':'Token & session security',
   'conditional-access':'Conditional Access','auth-mfa':'Authentication & MFA','privileged-access':'Privileged access',
-  'identity-threat-detection':'Identity threat detection',threats:'Threats & remediation',hardening:'Hardening & compliance',
+  'identity-threat-detection':'Identity threat detection',threats:'Threats & remediation',patching:'Patching & updates',hardening:'Hardening & compliance',
   delivery:'Delivery & mail flow',inbound:'Inbound security','access-delegation':'Mailbox access & delegation',
   outbound:'Outbound security','kql-library':'KQL Library','data-connectors':'Data connectors & ingestion',
   'sentinel-platform':'Sentinel, end to end','kql-hunting':'Advanced hunting (KQL)','sentinel-rules':'Sentinel & analytics rules',
