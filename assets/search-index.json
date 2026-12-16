@@ -1,5 +1,13 @@
 [
  {
+  "url": "/posts/entra-connect-syncjacking-upgrade.html",
+  "title": "Patching Syncjacking (CVE-2026-20961) on Entra Connect Sync",
+  "excerpt": "A December advisory put Entra Connect Sync on the patch list. Four sync servers, all on 2.6.3.0 with auto-upgrade Enabled. Three upgrades were routine; on a domain controller the wizard failed with 0x80090311 until a hybrid join stuck at Pending was removed.",
+  "vertical": "Identity Security",
+  "section": "Privileged access",
+  "text": "CVE-2026-20961 Syncjacking Microsoft Entra Connect Sync elevation of privilege hard matching InvalidHardMatch. In-place upgrade 2.6.3.0 to 2.6.92.0, auto-upgrade Enabled does not mean current, Get-ADSyncAutoUpgrade, Get-ADSyncScheduler, Get-ADSyncConnector, Get-ADSyncConnectorRunStatus, Get-ADSyncServerConfiguration config export, Start-ADSyncSyncCycle Delta, miiserver.exe version. ADSyncAdmins, Hybrid Identity Administrator PIM, Windows PowerShell 5.1 NetNamedPipeBinding, COM 80070005. Wizard sign-in error 0x80090311 SEC_E_NO_AUTHENTICATING_AUTHORITY, Device TPM problem, /InteractiveAuth, WAM, dsregcmd /status AzureAdPrt ERROR, hybrid join Registered Pending, hybrid join not supported on domain controller, dsregcmd /leave. Connector busy, AzureADConnectHealthAgent restart, Connect Health. Application-based authentication 2.6.84.0 April 7 2027 TPM. Tier 0 sync server checklist. Test-EntraConnectSyncHealth.ps1 PowerShell script."
+ },
+ {
   "url": "/posts/ti-match-open-door.html",
   "title": "The TI match was the least interesting part",
   "excerpt": "Two Sentinel TI-match alerts on firewall syslog: one Cloudflare false positive, one inbound session to an email archiver's admin page. A 1:1 NAT rule allowed any port from anywhere because Exchange Online journaling needed port 25. Fixed by restricting to TCP 25 and validating journaling still delivers.",

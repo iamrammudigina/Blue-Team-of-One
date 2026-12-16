@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<script>(function(){try{var t=localStorage.getItem('gt-theme');if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t);}catch(e){}})();</script>
+<script defer src="/assets/theme.js?v=1"></script>
+<script type="application/json" id="gt-meta">{"vertical": "identity", "section": "privileged-access", "fmtc": "deep", "fmt": "Field case", "date": "2026-12-16", "title": "Patching Syncjacking on four sync servers, and the domain controller that wouldn't sign in", "teaser": "CVE-2026-20961 put Entra Connect Sync on the patch list. Every server was on a vulnerable build despite auto-upgrade saying Enabled, and one DC's half-finished hybrid join blocked the wizard with 0x80090311.", "stitle": "Patching Syncjacking (CVE-2026-20961) on Entra Connect Sync", "excerpt": "A December advisory put Entra Connect Sync on the patch list. Four sync servers, all on 2.6.3.0 with auto-upgrade Enabled. Three upgrades were routine; on a domain controller the wizard failed with 0x80090311 until a hybrid join stuck at Pending was removed.", "text": "CVE-2026-20961 Syncjacking Microsoft Entra Connect Sync elevation of privilege hard matching InvalidHardMatch. In-place upgrade 2.6.3.0 to 2.6.92.0, auto-upgrade Enabled does not mean current, Get-ADSyncAutoUpgrade, Get-ADSyncScheduler, Get-ADSyncConnector, Get-ADSyncConnectorRunStatus, Get-ADSyncServerConfiguration config export, Start-ADSyncSyncCycle Delta, miiserver.exe version. ADSyncAdmins, Hybrid Identity Administrator PIM, Windows PowerShell 5.1 NetNamedPipeBinding, COM 80070005. Wizard sign-in error 0x80090311 SEC_E_NO_AUTHENTICATING_AUTHORITY, Device TPM problem, /InteractiveAuth, WAM, dsregcmd /status AzureAdPrt ERROR, hybrid join Registered Pending, hybrid join not supported on domain controller, dsregcmd /leave. Connector busy, AzureADConnectHealthAgent restart, Connect Health. Application-based authentication 2.6.84.0 April 7 2027 TPM. Tier 0 sync server checklist. Test-EntraConnectSyncHealth.ps1 PowerShell script.", "vlabel": "Identity Security", "slabel": "Privileged access"}</script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Patching Syncjacking on four sync servers, and the domain controller that wouldn't sign in — Ground Truth</title>
+<meta name="description" content="Upgrading Entra Connect Sync for CVE-2026-20961 (Syncjacking) across four tenants: why auto-upgrade Enabled did not mean patched, the small gotchas, and a domain controller whose half-finished hybrid join blocked the setup wizard with 0x80090311.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,500;0,9..144,600;1,9..144,500&family=Inter:wght@400;500;600;680;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/assets/style.css?v=33">
+<style>
+  figure.shot{margin:30px 0; padding:0}
+  figure.shot img{display:block; width:100%; height:auto; border:1px solid var(--line); border-radius:10px; background:#fff}
+  figure.shot figcaption{margin-top:10px; font-family:var(--mono); font-size:12.5px; color:var(--ink-3); line-height:1.5}
+  figure.shot figcaption b{color:var(--ink-2)}
+  .tldr{border:1px solid var(--line); border-radius:8px; background:var(--bg-2); padding:6px 18px; margin:26px 0}
+  .tldr li{margin:10px 0; color:var(--ink-2)}
+  .tldr b{color:var(--ink)}
+  ul.check{list-style:none; padding-left:0}
+  ul.check li{padding-left:28px; position:relative; margin:9px 0; color:var(--ink-2)}
+  ul.check li:before{content:""; position:absolute; left:0; top:4px; width:15px; height:15px; border:1.5px solid var(--ink-3); border-radius:3px}
+  @media (max-width:640px){ .cmp{font-size:12.5px} .cmp th,.cmp td{padding:8px 9px; overflow-wrap:anywhere} }
+  .dl{display:inline-flex; align-items:center; font-family:var(--mono); font-size:13px; color:var(--accent);
+    border:1px solid var(--accent-dim); border-radius:9px; padding:11px 16px; text-decoration:none;
+    background:var(--signal-bg); margin:20px 0; transition:border-color .2s}
+  .dl:hover{border-color:var(--accent)}
+</style>
+</head>
+<body>
+
+<header class="site-head">
+  <div class="site-head-inner">
+    <a class="masthead" href="/">
+      <span class="mark">Ground <b>Truth</b></span>
+      <span class="tag">field notes · defensive security</span>
+    </a>
+    <nav class="site-nav">
+      <a href="/soc/">SOC</a>
+      <a href="/ir/">IR</a>
+      <a href="/identity/" aria-current="page">Identity</a>
+      <a href="/endpoint/">Endpoint</a>
+      <a href="/email/">Email</a>
+      <a href="/detection/">Detection</a>
+      <a href="/cloud/">Cloud</a>
+      <a href="/forensics/">Forensics</a>
+      <a href="/powershell/">PS</a>
+      <a href="/about.html">About</a>
+      <button class="kbtn" id="openPal" aria-label="Search">Search <kbd>⌘</kbd><kbd>K</kbd></button>
+    </nav>
+  </div>
+</header>
+
+<header class="hero">
+  <div class="hero-inner">
+    <p class="crumb"><a href="/">Home</a><span class="sep">›</span><a href="/identity/">Identity Security</a><span class="sep">›</span><a href="/identity/privileged-access.html">Privileged access</a></p>
+    <p class="eyebrow"><span class="dot"></span>Field case · Entra Connect Sync</p>
+    <h1>Patching Syncjacking on four sync servers, <em>and the domain controller that wouldn't sign in</em></h1>
+    <p class="lede">A December advisory put Entra Connect Sync on the patch list. Every server I looked after was on a vulnerable build, even though auto-upgrade said "Enabled". Three upgrades were routine. The fourth ran on a domain controller with a half-finished hybrid join, and the setup wizard couldn't sign in until that was fixed.</p>
+    <div class="byline">
+      <span><b>Ram Mudigina</b></span>
+      <span>December 16, 2026</span>
+      <span>~9 min read</span>
+    </div>
+  </div>
+</header>
+
+<article>
+<div class="wrap">
+
+<div class="tldr">
+<ul>
+  <li><b>Trigger:</b> CVE-2026-20961 ("Syncjacking"), an elevation-of-privilege flaw in Entra Connect Sync, fixed on December 8, 2026.</li>
+  <li><b>Surprise:</b> four sync servers in four tenants, all on the same old build, all with auto-upgrade <em>Enabled</em>.</li>
+  <li><b>Hard part:</b> on a domain controller, the wizard failed with <span class="k">0x80090311</span>. The cause was a hybrid join stuck at <em>Pending</em>, and hybrid join isn't supported on DCs.</li>
+  <li><b>Lesson:</b> treat the sync server as Tier 0. Check its build against the fix yourself, and check what else is going on with the box before the change window.</li>
+</ul>
+</div>
+
+<h2 class="head"><span class="num">01</span>Why this one matters</h2>
+<p class="sub">The sync server turns on-premises rights into cloud identities.</p>
+
+<p>Entra Connect Sync links each on-premises AD user to a cloud account. When there's no existing link, it can "hard match" an AD object to a cloud account with the same anchor. Syncjacking abuses that step. Someone who can edit an <em>unsynced</em> AD account and delete a synced one can line their account up with a privileged cloud account and take it over. On-prem write access becomes cloud admin.</p>
+
+<p>Microsoft rates it Important, CVSS 3.1 7.2, publicly disclosed. The fix blocks hard matching in the cases the attack relies on, such as a cloud account that holds an assigned or eligible Entra role.</p>
+
+<div class="caveat">
+  <span class="cv-ico"><svg width="20" height="20" viewBox="0 0 20 20"><path d="M10 3l7 13H3z" fill="none" stroke="#A5690B" stroke-width="1.6" stroke-linejoin="round"/><path d="M10 8v4" stroke="#A5690B" stroke-width="1.6" stroke-linecap="round"/><circle cx="10" cy="14.4" r="1" fill="#A5690B"/></svg></span>
+  <div><h3>Expect a few new sync errors</h3><p>Blocking risky hard matches can also block a legitimate one. After you upgrade, watch Connect Health for <span class="k">InvalidHardMatch</span> errors and fix those mappings deliberately. Record the sync-error count <em>before</em> the upgrade, so you can tell new errors from old ones.</p></div>
+</div>
+
+<h2 class="head"><span class="num">02</span>Auto-upgrade said Enabled. The builds said otherwise.</h2>
+<p class="sub">"Enabled" means Microsoft may push a build. It doesn't mean you're on the right one.</p>
+
+<p>I look after four tenants with Entra Connect Sync: a regulator, a data company, a healthcare provider and a manufacturer. A quick inventory showed the same picture on every server:</p>
+
+<pre class="code">(Get-Item 'C:\Program Files\Microsoft Azure AD Sync\Bin\miiserver.exe').VersionInfo.FileVersion
+<b># 2.6.3.0  (vulnerable, and out of support)</b>
+
+Get-ADSyncAutoUpgrade -Detail
+<b># State: Enabled</b></pre>
+
+<p>That isn't a contradiction. Not every Entra Connect release is made available for auto-upgrade. Microsoft picks which builds it pushes and to whom. A server can sit on "Enabled" and still miss the build that carries your security fix. Always compare the version on the server with the fixed version in the advisory.</p>
+
+<p>The inventory also turned up some things to raise later. One sync server shared its host with remote desktop users. Two were domain controllers. On one of those DCs the Windows firewall and RDP Network Level Authentication were both off.</p>
+
+<h2 class="head"><span class="num">03</span>The runbook</h2>
+<p class="sub">One approval-gated plan, run per tenant as each client confirmed a window.</p>
+
+<table class="cmp">
+  <tr><th>Stage</th><th>What I checked or did</th><th>Pass looks like</th></tr>
+  <tr><td>Access</td><td>RDP to the server; my own account in local <span class="k">ADSyncAdmins</span>; a cloud admin role activated in PIM</td><td>The wizard reaches "Connect to Microsoft Entra ID"</td></tr>
+  <tr><td>Pre-check</td><td>Version, auto-upgrade, scheduler, staging mode, connectors, LocalDB size, Connect Health error count</td><td>Sync on, not suspended, staging off, a baseline written down</td></tr>
+  <tr><td>Backup</td><td><span class="k">Get-ADSyncServerConfiguration</span> to a new timestamped folder</td><td>File count above 0</td></tr>
+  <tr><td>Upgrade</td><td>A fresh MSI from the Entra admin center, run in place</td><td>"Configuration complete"</td></tr>
+  <tr><td>Post-check</td><td>Version, scheduler, connectors, delta sync, Connect Health</td><td>Fixed build, connectors unchanged, <span class="k">Result: Success</span>, no new errors</td></tr>
+</table>
+
+<p>One thing to know before you start: the permissions doc lists only on-prem rights for an upgrade (local admin and ADSyncAdmins). In practice, the upgrade wizard still stopped at "Connect to Microsoft Entra ID" and asked for a <strong>Hybrid Identity Administrator</strong> or Global Administrator. On-prem Domain Admin doesn't get you past that page. Activate the role in PIM before the window, not during it.</p>
+
+<h2 class="head"><span class="num">04</span>The small things that cost time</h2>
+<p class="sub">None of them were hard. All of them were in the way.</p>
+
+<table class="cmp">
+  <tr><th>What happened</th><th>Why</th><th>Fix</th></tr>
+  <tr><td><span class="k">Import-Module ADSync</span> fails with a NetNamedPipeBinding error</td><td>Run in PowerShell 7</td><td>Use Windows PowerShell 5.1</td></tr>
+  <tr><td>Access denied / COM 80070005, or "the creator of this fault did not specify a Reason"</td><td>The session wasn't elevated</td><td>Run as administrator</td></tr>
+  <tr><td>Pre-checks ran in a colleague's session</td><td>My own account wasn't in ADSyncAdmins</td><td>Add your own account. Changes should run under your name</td></tr>
+  <tr><td>"Cannot find path …\Microsoft Azure ADSync\…"</td><td>The folder is <span class="k">Microsoft Azure AD Sync</span>, with spaces</td><td>Copy paths, don't type them</td></tr>
+  <tr><td>Config export "Access denied" on a second run</td><td>It won't overwrite an earlier export</td><td>A new timestamped folder every time</td></tr>
+  <tr><td>Config export count: 0</td><td>A typo in the folder name in the count command</td><td>Re-run and confirm a non-zero count before you go on</td></tr>
+  <tr><td>"A newer version … is already installed"</td><td>Old MSIs left in user profiles on the server, years apart</td><td>Download a fresh MSI. Clean up the old ones afterwards</td></tr>
+  <tr><td>The wizard's username box was pre-filled with an old admin account</td><td>The wizard remembers the last cloud admin used</td><td>Replace it, and review that account</td></tr>
+  <tr><td>"Connector … is busy" on the first delta sync</td><td>The wizard had already started a sync itself</td><td>Wait until <span class="k">Get-ADSyncConnectorRunStatus</span> is empty</td></tr>
+  <tr><td>The portal still showed the old version</td><td>Connect Health reports on its own schedule</td><td>Restart <span class="k">AzureADConnectHealthAgent</span>, then refresh</td></tr>
+  <tr><td>My domain password expired in the middle of the window</td><td>A rarely used admin account</td><td>Reset it, and record the self-reset on the ticket</td></tr>
+</table>
+
+<h2 class="head"><span class="num">05</span>The domain controller that couldn't sign in</h2>
+<p class="sub">The error pointed at the cloud. The cause was the server's own device identity.</p>
+
+<p>On the fourth server the MSI ran, the wizard opened, and it then refused my cloud admin credentials:</p>
+
+<pre class="code">Unable to validate credentials due to an unexpected error.
+Restart Microsoft Entra Connect Sync with the /InteractiveAuth option to further diagnose this issue.
+Error: 0x80090311</pre>
+
+<p><span class="k">0x80090311</span> is <span class="k">SEC_E_NO_AUTHENTICATING_AUTHORITY</span>: no authority could be contacted for authentication. On another server the same step had shown a "Device TPM problem" pop-up with that same message, and a retry had gone through. Not this time. Relaunching the wizard with the browser-based sign-in made no difference:</p>
+
+<pre class="code">&amp; "C:\Program Files\Microsoft Azure Active Directory Connect\AzureADConnect.exe" /InteractiveAuth
+<b># same 0x80090311</b></pre>
+
+<p>Modern sign-in on Windows goes through the Web Account Manager (WAM), and WAM leans on the device's own Entra identity. So I looked at the device:</p>
+
+<pre class="code">dsregcmd /status
+<b># AzureAdJoined : YES     DomainJoined : YES
+# WamDefaultSet : ERROR   AzureAdPrt : ERROR   EnterprisePrt : ERROR
+# TenantName    : (blank)</b></pre>
+
+<p>"Joined" with no PRT and no tenant name is a device that started joining and never finished. In the Entra admin center, the device object agreed: join type <em>Microsoft Entra hybrid joined</em>, <strong>Registered: Pending</strong>. It had never completed.</p>
+
+<p>Then the detail that explained it: this sync server was <strong>also a domain controller</strong>. Microsoft's hybrid join planning guide says it plainly: hybrid join isn't supported for Windows Server running the DC role. Something (an SCP and a join task that ran with no exclusion for DCs) had started a join the platform doesn't support. It sat half-done and broke WAM's token sign-in, and the wizard depends on that sign-in.</p>
+
+<div class="analogy"><p class="tag">Mental model</p><p>The wizard didn't fail to reach the cloud. It failed to <em>introduce itself</em>. Windows kept trying to sign in as a device that Entra had on file as "still registering", so the sign-in never got anywhere. Clear the half-made identity and the ordinary sign-in works again.</p></div>
+
+<h2 class="head"><span class="num">06</span>The fix, with approval</h2>
+<p class="sub">A small, reversible change on a box nobody likes changing.</p>
+
+<p>Leaving the hybrid join removes the device's Entra registration. It doesn't touch domain membership, and a DC shouldn't be hybrid joined anyway. Even so, it's a change on a domain controller, so it went to the client's approver first. With approval:</p>
+
+<pre class="code">dsregcmd /leave
+dsregcmd /status
+<b># AzureAdJoined : NO     DomainJoined : YES</b></pre>
+
+<p>Then I reran the wizard. Sign-in worked straight away and the upgrade finished: <em>Configuration complete</em>, with a banner recommending a TPM for the server (more on that below). Post-checks:</p>
+
+<pre class="code"><b># version              2.6.92.0
+# auto-upgrade         Enabled
+# SyncCycleEnabled     True      SchedulerSuspended False   StagingModeEnabled False
+# connectors           unchanged (AAD + AD)
+# delta sync           Success   (after the wizard's own run finished)
+# Connect Health       Healthy, 2.6.92.0, 0 alerts, sync errors at baseline</b></pre>
+
+<p>Follow-ups, each with its own approval: delete the stale <em>Pending</em> device object, make sure the hybrid-join scope excludes domain controllers, and remove the old installers from the server.</p>
+
+<h2 class="head"><span class="num">07</span>The next deadline is already set</h2>
+<p class="sub">Upgrading is half of it. The sync account's sign-in method has to change too.</p>
+
+<p>Microsoft has announced that Entra Connect Sync servers must run <strong>2.6.84.0 or later and use application-based authentication by April 7, 2027</strong>. After that date, servers that don't comply stop syncing. Application-based authentication replaces the password-protected connector account with an application identity and a certificate, ideally kept in a TPM. That's what the wizard's banner was about. Upgrading an existing server doesn't switch it over automatically. It's a separate wizard task, so plan it as its own change.</p>
+
+<h2 class="head"><span class="num">08</span>A sync-server checklist</h2>
+<p class="sub">What I'd check on every Entra Connect server, before the next advisory.</p>
+
+<ul class="check">
+  <li>Compare the server's build with the latest fixed release. Don't rely on the auto-upgrade state.</li>
+  <li>Know whether the sync server is also a DC, an RDS host or anything else. Treat it as Tier 0 either way.</li>
+  <li>Exclude domain controllers from hybrid-join scope. Check for <em>Pending</em> device objects that belong to servers.</li>
+  <li>Make sure the right people are in local ADSyncAdmins under their own accounts.</li>
+  <li>Have the cloud role (Hybrid Identity Administrator) ready in PIM before the window.</li>
+  <li>Record the Connect Health sync-error count before any change. After a hard-match fix, look for <span class="k">InvalidHardMatch</span>.</li>
+  <li>Keep cloud admin roles on cloud-only accounts, never synced ones. That's the target Syncjacking goes after.</li>
+  <li>Plan the move to application-based authentication before April 2027.</li>
+</ul>
+
+<h2 class="head"><span class="num">09</span>The script</h2>
+<p class="sub">The pre- and post-checks above, packaged so each server's evidence looks the same.</p>
+
+<p><span class="k">Test-EntraConnectSyncHealth.ps1</span> runs on the sync server in elevated Windows PowerShell 5.1, and stops early if either of those isn't true. Both phases record the version and every Entra Connect component, auto-upgrade, scheduler, connector run status, connectors and services. <em>Pre</em> also exports the configuration to a new folder and fails loudly on a zero file count. <em>Post</em> compares against the version you expect, waits for busy connectors before starting a delta sync, and can restart the Health agent. Everything goes to a timestamped text file for the change ticket.</p>
+
+<pre class="code">.\Test-EntraConnectSyncHealth.ps1 -Phase Pre
+<b># run the fresh MSI and finish the wizard</b>
+.\Test-EntraConnectSyncHealth.ps1 -Phase Post -ExpectedVersion 2.6.92.0</pre>
+
+<a class="dl" href="/assets/scripts/Test-EntraConnectSyncHealth.ps1" download>&#8681;&nbsp; Download Test-EntraConnectSyncHealth.ps1</a>
+
+<div class="takeaway">
+  <p class="tag">The one-line model</p>
+  <p>The sync server is Tier 0. Know its exact build and its other roles before an advisory makes you find out, and don't let a domain controller try to be a hybrid-joined device.</p>
+</div>
+
+<div class="sources">
+<h2>Sources &amp; further reading</h2>
+<ul>
+  <li><a href="https://msrc.microsoft.com/update-guide/vulnerability/CVE-2026-20961">MSRC: CVE-2026-20961</a><span>Microsoft's advisory for the Entra Connect elevation-of-privilege flaw</span></li>
+  <li><a href="https://securityonline.info/syncjacking-cve-2026-20961-entra-connect/">Syncjacking (CVE-2026-20961) explained</a><span>how the hard-match abuse works, what the fix blocks, InvalidHardMatch</span></li>
+  <li><a href="https://learn.microsoft.com/en-us/entra/identity/hybrid/connect/how-to-connect-install-automatic-upgrade">Entra Connect: automatic upgrade</a><span>auto-upgrade states, and why not every release is offered</span></li>
+  <li><a href="https://learn.microsoft.com/en-us/entra/identity/hybrid/connect/how-to-upgrade-previous-version">Upgrade from a previous version</a><span>in-place upgrade behaviour, scheduler, full sync triggers</span></li>
+  <li><a href="https://learn.microsoft.com/en-us/entra/identity/hybrid/connect/reference-connect-accounts-permissions">Accounts and permissions</a><span>what an upgrade needs on-prem, and the Hybrid Identity Administrator role</span></li>
+  <li><a href="https://learn.microsoft.com/en-us/entra/identity/devices/hybrid-join-plan">Plan your Microsoft Entra hybrid join implementation</a><span>"not supported for Windows Server running the Domain Controller role"</span></li>
+  <li><a href="https://learn.microsoft.com/en-us/entra/identity/hybrid/connect/reference-connect-version-history">Entra Connect version history</a><span>the 2.6.84.0 and application-based authentication requirement for April 7, 2027</span></li>
+  <li><a href="https://learn.microsoft.com/en-us/entra/identity/hybrid/connect/authenticate-application-id">Authenticate to Entra ID with an application identity</a><span>switching an existing server; TPM-backed certificates</span></li>
+</ul>
+</div>
+
+<p class="disclaimer">Anonymised from real support work. Client, server, people and ticket details have been changed or left out; the errors, the evidence and the fix are real.</p>
+
+</div>
+</article>
+
+
+<div class="connect">
+<div class="row"><span class="lab">Filed under</span><a class="lk" href="/identity/privileged-access.html"><div class="t">Identity Security › Privileged access</div><div class="d">Browse this part of the knowledge base.</div></a></div>
+<div class="row"><span class="lab">Related</span><div class="grid2"><a class="lk" href="/posts/hybrid-join-device-auth-failed.html"><div class="t">&ldquo;Device authentication failed&rdquo;: hybrid join, the PRT and Intune, end to end</div><div class="d">Endpoint Security · Hardening &amp; compliance</div></a><a class="lk" href="/posts/tiered-pim-privileged-access.html"><div class="t">Killing standing admin: tiered privileged access with PIM</div><div class="d">Identity Security · Privileged access</div></a></div></div>
+</div>
+
+<section class="comments">
+  <div class="comments-head">
+    <h2>Comments</h2>
+    <p>Questions or corrections welcome. Sign in with GitHub to join the thread.</p>
+  </div>
+  <script src="https://giscus.app/client.js"
+    data-repo="iamrammudigina/blog-comments"
+    data-repo-id="R_kgDOT2hsvg"
+    data-category="Announcements"
+    data-category-id="DIC_kwDOT2hsvs4DDOrm"
+    data-mapping="pathname"
+    data-strict="0"
+    data-reactions-enabled="1"
+    data-emit-metadata="0"
+    data-input-position="bottom"
+    data-theme="light"
+    data-lang="en"
+    crossorigin="anonymous"
+    async>
+  </script>
+</section>
+
+<footer><div class="wrap">
+  <span>© 2026 Ram Mudigina · Ground Truth</span>
+  <span><a href="/">Home</a> · <a href="/identity/">Identity</a> · <a href="https://www.linkedin.com/in/ram-mudigina/">LinkedIn</a></span>
+</div></footer>
+
+<div class="pal-back" id="palBack">
+  <div class="pal-dialog" role="dialog" aria-label="Search field notes">
+    <div class="pal-top"><span class="ps">PS&gt;</span>
+      <input id="palInput" placeholder="Get-FieldNote -Match … (try: TAP, KQL, PIM)" autocomplete="off"></div>
+    <div class="pal-list" id="palList"></div>
+    <div class="pal-foot"><span>↑↓ navigate</span><span>↵ open</span><span>esc close</span></div>
+  </div>
+</div>
+<div class="progress" id="progress"></div>
+<script src="/assets/blueteam.js?v=29" defer></script>
+</body>
+</html>
