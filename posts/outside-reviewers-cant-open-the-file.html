@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<script>(function(){try{var t=localStorage.getItem('gt-theme');if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t);}catch(e){}})();</script>
+<script defer src="/assets/theme.js?v=1"></script>
+<script type="application/json" id="gt-meta">{"vertical": "identity", "section": "auth-mfa", "fmtc": "deep", "fmt": "Field case", "date": "2026-12-16", "title": "When outside reviewers can't open the file", "teaser": "Expert reviewers kept failing to open shared case files. It wasn't the sharing: it was guest MFA registration in a tenant that wasn't theirs. Inbound cross-tenant MFA trust, a 15-minute Teams sign-in feed with real MFA status from Graph, and guides written for how the team actually shares.", "ord": 5, "stitle": "When outside reviewers can't open the file", "excerpt": "Outside reviewers failing to open SharePoint links was a guest MFA registration problem, not a sharing problem. Trusting the MFA they already did at work, giving the sharing team a live sign-in feed in Teams, and rewriting the instructions around their real process.", "text": "External guest B2B reviewers cannot open SharePoint Specific people links. Sign-in result codes 50074 50072 500121 50079 53003 50020 50126 under a tenant-wide Conditional Access require MFA policy that includes guests. Inbound cross-tenant access trust settings: trust multifactor authentication from Microsoft Entra tenants, default settings, partner entries null inherit, authentication strength, dynamic excluded groups. Verify in SigninLogs: CrossTenantAccessType b2bCollaboration, AuthenticationRequirement multiFactorAuthentication, MFA requirement satisfied by claim in the token. People picker verified domain of this directory error, New-MgInvitation. Teams channels for access requests, pending requests, link removals, sign-in activity with Adaptive Cards from Power Automate and Logic Apps. Logic App every 15 minutes with managed identity querying Log Analytics, window lag 20 minutes, row_window_session visits, trigger scheduledTime, daily digest. Graph authentication methods per guest UserAuthenticationMethod.Read.All. Deleted and re-created guest matched by email showed wrong MFA status. Help email only for clear failure codes once per day. Reviewer guides per email type built on Copy link template, private window Chrome Edge Firefox Safari, narrated videos. Office 365 connector shared mailbox send needs Full Access, 404 ErrorItemNotFound. Parallel Initialize variable race. has_any vs contains.", "vlabel": "Identity Security", "slabel": "Authentication & MFA", "sord": 28}</script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>When outside reviewers can't open the file — Ground Truth</title>
+<meta name="description" content="Outside reviewers failing to open SharePoint links was a guest MFA registration problem, not a sharing problem. Trusting the MFA they already did at work, giving the sharing team a live sign-in feed in Teams, and rewriting the instructions around their real process.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,500;0,9..144,600;1,9..144,500&family=Inter:wght@400;500;600;680;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/assets/style.css?v=33">
+<style>
+  figure.diagram{margin:30px 0; padding:0}
+  figure.diagram .scroll{overflow-x:auto; -webkit-overflow-scrolling:touch}
+  figure.diagram svg{display:block; width:100%; min-width:640px; height:auto;
+    background:#0A1E42; border:1px solid #1E3E70; border-radius:10px}
+  figure.diagram figcaption{margin-top:10px; font-family:var(--mono); font-size:12.5px; color:var(--ink-3); line-height:1.5}
+  figure.diagram figcaption b{color:var(--ink-2)}
+  .dg .lab{font-family:var(--mono); font-size:10.5px; letter-spacing:.08em; fill:#7C8DB3}
+  .dg .h{font-family:var(--mono); font-size:13px; font-weight:700; fill:#EAEEF6}
+  .dg .b{font-family:var(--sans); font-size:12.5px; fill:#B7C4DD}
+  .dg .s{font-family:var(--sans); font-size:11.5px; fill:#7C8DB3}
+  .dg .m{font-family:var(--mono); font-size:11px; fill:#B7C4DD}
+  .dg .g{fill:#6FD08C} .dg .a{fill:#F2D45C} .dg .c{fill:#5AC8DA} .dg .v{fill:#b79bff} .dg .r{fill:#F76F72} .dg .x{fill:#7C8DB3}
+  @media (max-width:640px){ .mr{grid-template-columns:1fr}
+    .cmp{font-size:12.5px} .cmp th,.cmp td{padding:8px 9px; overflow-wrap:anywhere}
+    .k.long{white-space:normal; overflow-wrap:anywhere}
+    article .k{white-space:normal; overflow-wrap:anywhere}
+    .caveat > div{min-width:0} .caveat h3, .caveat p{overflow-wrap:anywhere}
+    article pre{font-size:11.5px} }
+  .dl{display:inline-flex; align-items:center; font-family:var(--mono); font-size:13px; color:var(--accent);
+    border:1px solid var(--accent-dim); border-radius:9px; padding:11px 16px; text-decoration:none;
+    background:var(--signal-bg); margin:20px 0; transition:border-color .2s}
+  .dl:hover{border-color:var(--accent)}
+</style>
+</head>
+<body>
+
+<header class="site-head">
+  <div class="site-head-inner">
+    <a class="masthead" href="/">
+      <span class="mark">Ground <b>Truth</b></span>
+      <span class="tag">field notes · defensive security</span>
+    </a>
+    <nav class="site-nav">
+      <a href="/soc/">SOC</a>
+      <a href="/ir/">IR</a>
+      <a href="/identity/" aria-current="page">Identity</a>
+      <a href="/endpoint/">Endpoint</a>
+      <a href="/email/">Email</a>
+      <a href="/detection/">Detection</a>
+      <a href="/cloud/">Cloud</a>
+      <a href="/forensics/">Forensics</a>
+      <a href="/powershell/">PS</a>
+      <a href="/about.html">About</a>
+      <button class="kbtn" id="openPal" aria-label="Search">Search <kbd>⌘</kbd><kbd>K</kbd></button>
+    </nav>
+  </div>
+</header>
+
+<header class="hero">
+  <div class="hero-inner">
+    <p class="crumb"><a href="/">Home</a><span class="sep">›</span><a href="/identity/">Identity Security</a><span class="sep">›</span><a href="/identity/auth-mfa.html">Authentication &amp; MFA</a></p>
+    <p class="eyebrow"><span class="dot"></span>Field case · guest access</p>
+    <h1>When outside reviewers <em>can't open the file</em></h1>
+    <p class="lede">A team sharing case files with outside experts kept hearing "the link doesn't work", and was ready to change file-sharing products. The sharing was fine. The reviewers were stuck at MFA registration in a tenant that wasn't theirs, and the people sending the links never saw it. Here's what fixed it: trusting the MFA reviewers already do at work, a 15-minute sign-in feed in Teams, and instructions written for how the team actually shares.</p>
+    <div class="byline">
+      <span><b>Ram Mudigina</b></span>
+      <span>December 16, 2026</span>
+      <span>~12 min read</span>
+    </div>
+  </div>
+</header>
+
+<article>
+<div class="wrap">
+
+<p>The complaint was always the same: "the reviewer says they can't open the link." A small team shares case files with outside expert reviewers, most of them on Gmail, Yahoo or their employer's Microsoft 365 account. Some opened the files first time. Some tried for days. One gave the review back because the files never opened. The team asked whether they should move to a different file-sharing product.</p>
+
+<p>They didn't need to. The sharing was fine. The problem sat in three places nobody was looking: the identity step after the click, the signal the business team never saw, and instructions written for a process they didn't use.</p>
+
+<p>The one idea worth keeping: <strong>when outside people can't open what you shared, look at the sign-in, not the share. Then put what you find in front of the people who do the sharing.</strong></p>
+
+<h2 class="head"><span class="num">01</span>What 30 days of logs said</h2>
+<p class="sub">It wasn't the sharing automation, and it wasn't (mostly) the wrong email address.</p>
+
+<p>The site already had an automation that removes each reviewer's access 55 days after sharing (<a href="/posts/sharepoint-specific-people-link-expiry.html">that one has its own write-up</a>), so it was the first suspect. The logs cleared it within an hour. About 74 external users had touched the site in 30 days. Their failed sign-ins told the story:</p>
+
+<table class="cmp">
+  <tr><th>Result code</th><th>Count</th><th>What the reviewer saw</th></tr>
+  <tr><td><span class="k">50074</span></td><td>88</td><td>An MFA prompt they never completed</td></tr>
+  <tr><td><span class="k">50072</span></td><td>86</td><td>"More information required": set up MFA in <em>our</em> tenant, first visit</td></tr>
+  <tr><td><span class="k">500121</span></td><td>17</td><td>MFA tried and failed or denied</td></tr>
+  <tr><td>Other</td><td>25</td><td>Geo block for a reviewer abroad, wrong account, expired session</td></tr>
+</table>
+
+<p>Most of those failures came from one tenant-wide Conditional Access policy that requires MFA for everyone, guests included. That's the right policy. But it means a reviewer who just wants to read a PDF has to install an authenticator app and register it in a tenant that isn't theirs, on the first visit, usually from a phone they're also using to read the email. Many stopped at that screen. Some tried a few days later, met the same wall, and gave up.</p>
+
+<p>The wrong-email cases were real too (a file shared to a work address, opened while signed in to Gmail), but they show up somewhere else: as access requests, which in this tenant went to one IT manager who had no idea whether to approve them.</p>
+
+<div class="analogy"><p class="tag">Mental model</p><p>A building where the front desk asks every visitor to enrol a fingerprint before they can collect a parcel. Safe, but most visitors already showed ID at their own office this morning. Accepting that ID removes the queue without removing the check.</p></div>
+
+<h2 class="head"><span class="num">02</span>Accept the MFA they already did</h2>
+<p class="sub">Inbound cross-tenant MFA trust: one setting, three checks before you flip it.</p>
+
+<p>Entra's cross-tenant access settings can tell your Conditional Access policies to trust the MFA claim a guest brings from their own Microsoft Entra tenant. A reviewer on their employer's Microsoft 365 account approves their usual work prompt, and your "require MFA" policy is satisfied. Nothing is bypassed: MFA is still required on every sign-in, it just isn't done twice.</p>
+
+<p>Before turning it on in the default settings, three read-only checks:</p>
+<ol>
+  <li><strong>Partner entries.</strong> An organisation-specific entry overrides the default. Any property left null inherits it; one explicitly set to false doesn't. Here all three partner entries (including our own tenant) were null.</li>
+  <li><strong>The MFA policy's grant.</strong> The built-in "Require multifactor authentication" grant accepts the external claim. An authentication strength only accepts it if that strength allows MFA done elsewhere.</li>
+  <li><strong>The policy's excluded groups.</strong> All four were assigned groups. A dynamic group with a rule on <span class="k">userType</span> could quietly pull every guest out of MFA, which is a far bigger problem than the one you're fixing.</li>
+</ol>
+
+<table class="cmp">
+  <tr><th>Reviewer's email</th><th>After the change</th></tr>
+  <tr><td>Work email on Microsoft 365</td><td>Approves their own work prompt. No setup in your tenant.</td></tr>
+  <tr><td>Work email on Google Workspace or similar</td><td>No change: your MFA, as before.</td></tr>
+  <tr><td>Gmail, Yahoo, Outlook.com</td><td>No change: your MFA, as before.</td></tr>
+  <tr><td>Home tenant didn't ask for MFA that session</td><td>No claim to trust, so your MFA is prompted.</td></tr>
+</table>
+
+<p>The proof is in the guest's sign-in, not in the setting:</p>
+
+<pre><code>SigninLogs
+| where TimeGenerated &gt; ago(2h)
+| where ResourceTenantId == "&lt;resource-tenant-id&gt;" and UserPrincipalName has "&lt;partner-domain&gt;"
+| project TimeGenerated, ResultType, CrossTenantAccessType, HomeTenantId, AuthenticationRequirement,
+          Detail = tostring(parse_json(AuthenticationDetails)[0].authenticationStepResultDetail)</code></pre>
+
+<p>A working trust shows <span class="k">ResultType 0</span>, <span class="k">b2bCollaboration</span>, <span class="k">AuthenticationRequirement multiFactorAuthentication</span> and the detail <strong>"MFA requirement satisfied by claim in the token"</strong>. MFA was required; the guest's own organisation satisfied it.</p>
+
+<div class="caveat">
+  <span class="cv-ico"><svg width="20" height="20" viewBox="0 0 20 20"><path d="M10 3l7 13H3z" fill="none" stroke="#A5690B" stroke-width="1.6" stroke-linejoin="round"/><path d="M10 8v4" stroke="#A5690B" stroke-width="1.6" stroke-linecap="round"/><circle cx="10" cy="14.4" r="1" fill="#A5690B"/></svg></span>
+  <div><h3>The test that wouldn't share</h3><p>The first test share to an outside test account failed with "This user cannot be invited because the domain of the user's email address is a verified domain of this directory." The domain wasn't verified anywhere. The people picker had resolved the typed name to an internal account with the same display name. Inviting the guest in Entra first (<span class="k">New-MgInvitation</span>), then sharing to it, fixed it in a minute.</p></div>
+</div>
+
+<h2 class="head"><span class="num">03</span>Give the signal to the people who share</h2>
+<p class="sub">The team that sends the links is the only one that knows whether a sign-in matters.</p>
+
+<p>Fixing the sign-in only helps the reviewers it applies to. Everyone else still needs someone to notice when they're stuck, and the people best placed to notice were the ones sending the links. So everything went into one Teams team they already open every day, one channel per kind of event:</p>
+
+<table class="cmp">
+  <tr><th>Channel</th><th>What lands there</th><th>Built with</th></tr>
+  <tr><td>Access Requests</td><td>Each request with the likely reason: shared to a different email, link already removed, already has access</td><td>Power Automate</td></tr>
+  <tr><td>Pending Requests</td><td>Weekday reminder of anything still waiting after a day</td><td>Power Automate</td></tr>
+  <tr><td>Link Removals</td><td>Who lost access after 55 days, so nobody is surprised</td><td>Power Automate</td></tr>
+  <tr><td>Sign-in Activity</td><td>Every reviewer visit: got in, got in after trouble, or couldn't, and why</td><td>Logic Apps</td></tr>
+</table>
+
+<p>The team's two owners were also made site owners, so they can approve a request themselves instead of forwarding it to IT and waiting.</p>
+
+<h2 class="head"><span class="num">04</span>A sign-in card every 15 minutes</h2>
+<p class="sub">Two Logic Apps, one query, a card per visit, and a help email for the clearly stuck.</p>
+
+<figure class="diagram">
+<div class="scroll">
+<svg class="dg" viewBox="0 0 720 250" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Every 15 minutes a Logic App queries Log Analytics with its managed identity for guest sign-ins to the site in a window that ended 20 minutes ago, groups attempts into visits, looks up each guest's registered MFA methods in Microsoft Graph, posts one Adaptive Card to the Sign-in Activity channel, and emails a help message to guests who clearly could not get in.">
+  <defs>
+    <marker id="b1" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M2 1L8 5L2 9" fill="none" stroke="#7C8DB3" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></marker>
+  </defs>
+  <text class="lab" x="24" y="28">EVERY 15 MIN · MANAGED IDENTITY · NO SECRETS</text>
+
+  <rect x="24" y="46" width="150" height="74" rx="9" fill="#0C244C" stroke="#2a4f86"/>
+  <text class="h" x="38" y="70">Window</text>
+  <text class="s" x="38" y="90">15 min, ended</text>
+  <text class="s" x="38" y="108">20 min ago</text>
+  <line x1="174" y1="83" x2="196" y2="83" stroke="#7C8DB3" stroke-width="1.3" marker-end="url(#b1)"/>
+
+  <rect x="198" y="46" width="160" height="74" rx="9" fill="#0A2733" stroke="#5AC8DA"/>
+  <text class="h" x="212" y="70">Log Analytics</text>
+  <text class="m c" x="212" y="90">SigninLogs</text>
+  <text class="m c" x="212" y="108">OfficeActivity</text>
+  <line x1="358" y1="83" x2="380" y2="83" stroke="#7C8DB3" stroke-width="1.3" marker-end="url(#b1)"/>
+
+  <rect x="382" y="46" width="150" height="74" rx="9" fill="#241F0C" stroke="#F2D45C"/>
+  <text class="h" x="396" y="70">Visits</text>
+  <text class="s" x="396" y="90">attempts 20 min</text>
+  <text class="s" x="396" y="108">apart = one visit</text>
+  <line x1="532" y1="83" x2="554" y2="83" stroke="#7C8DB3" stroke-width="1.3" marker-end="url(#b1)"/>
+
+  <rect x="556" y="46" width="140" height="74" rx="9" fill="#1A1640" stroke="#b79bff"/>
+  <text class="h" x="570" y="70">Graph</text>
+  <text class="s" x="570" y="90">registered MFA</text>
+  <text class="s" x="570" y="108">methods per guest</text>
+
+  <line x1="626" y1="120" x2="470" y2="160" stroke="#7C8DB3" stroke-width="1.3" marker-end="url(#b1)"/>
+  <line x1="626" y1="120" x2="626" y2="160" stroke="#7C8DB3" stroke-width="1.3" marker-end="url(#b1)"/>
+
+  <rect x="250" y="162" width="290" height="66" rx="9" fill="#0C2417" stroke="#6FD08C" stroke-width="1.3"/>
+  <text class="h" x="266" y="186">Teams card · Sign-in Activity</text>
+  <text class="s" x="266" y="206">outcome, reason, file, MFA, first visit</text>
+
+  <rect x="556" y="162" width="140" height="66" rx="9" fill="#26131A" stroke="#F76F72"/>
+  <text class="h" x="570" y="186">Help email</text>
+  <text class="s" x="570" y="206">clear failures, 1/day</text>
+</svg>
+</div>
+<figcaption><b>Live every 15 minutes, plus a 7 AM digest.</b> The digest runs the same logic over 24 hours and catches the occasional sign-in that reached the logs too late for its window.</figcaption>
+</figure>
+
+<p>Four details make it trustworthy rather than noisy:</p>
+<ul>
+  <li><strong>The window lags on purpose.</strong> Sign-in logs arrive minutes late, so each run looks at the 15 minutes that ended 20 minutes ago, anchored on the trigger's scheduled time. Cards arrive 20 to 35 minutes after a visit, which the team said was fine.</li>
+  <li><strong>Visits, not attempts.</strong> A reviewer who fails twice and gets in a minute later is one "got in after trouble", not three alerts. <span class="k">row_window_session()</span> does the grouping, and each visit is reported only in the window where it started.</li>
+  <li><strong>Only the people who matter.</strong> A guest counts if they were shared on, or active on, that one site in the last 55 days. Browser sign-ins to SharePoint and OneDrive only. Test accounts excluded.</li>
+  <li><strong>Email only when the reason is clear.</strong> A single unanswered MFA prompt is often someone closing the tab. The first version emailed a reviewer for exactly that, and he wrote back confused. Help emails now go only for codes that mean "stuck" (setup not finished, blocked, denied, wrong password, wrong account), at most once a day per reviewer.</li>
+</ul>
+
+<pre><code>ev
+| sort by Email asc, TimeGenerated asc
+| extend VisitStart = row_window_session(TimeGenerated, 6h, 20m, Email != prev(Email))
+| where VisitStart &gt;= sliceStart and VisitStart &lt; sliceEnd
+| summarize Attempts = count(), Successes = countif(ResultType == "0"), Codes = make_set(ResultType),
+            arg_min(Priority, Reason, ResultType) by Email, VisitStart</code></pre>
+
+<h2 class="head"><span class="num">05</span>The MFA line that lied</h2>
+<p class="sub">Inferring MFA status from audit events works, until a guest is deleted and invited again.</p>
+
+<p>The first cards worked out each reviewer's MFA status from the logs: a "User registered security info" audit event meant set up, a <span class="k">50072</span> meant not. During testing, a guest that had been deleted and re-created abandoned the MFA setup on its first visit. The card said <strong>"Already set up, but didn't approve the prompt."</strong></p>
+
+<p>The audit events were matched by email address, and the email belonged to the old, deleted object, which <em>had</em> registered MFA weeks earlier. The new object had nothing. Two fixes:</p>
+<ul>
+  <li>A visit that stopped at <span class="k">50072</span> or <span class="k">50079</span> and never succeeded is always "not set up yet", whatever older records say.</li>
+  <li>The real answer now comes from the guest object itself: <span class="k">GET /users/{id}/authentication/methods</span> in Microsoft Graph, per reviewer on the card, by the Logic App's managed identity with <span class="k">UserAuthenticationMethod.Read.All</span>. The card says "Set up (Authenticator app)" or "No MFA method set up yet", and "their own organisation's MFA was accepted" for work reviewers under the new trust.</li>
+</ul>
+
+<p>That permission is read-only but tenant-wide, so it went to the client for approval first. The call is made only for the handful of guests on each card, never as a sweep of the directory, which is how Microsoft says the API should be used.</p>
+
+<div class="mr">
+  <div class="mr-card">
+    <div class="mr-myth"><div class="mr-row"><span class="mr-ico"><svg width="16" height="16" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8" stroke="#F76F72" stroke-width="2" stroke-linecap="round"/></svg></span><div><div class="mr-lab">Myth</div><p class="mr-txt dim">An email address identifies a guest.</p></div></div></div>
+    <div class="mr-real"><div class="mr-row"><span class="mr-ico"><svg width="16" height="16" viewBox="0 0 16 16"><path d="M3 8l3.5 3.5L13 5" stroke="#6FD08C" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg></span><div><div class="mr-lab">Reality</div><p class="mr-txt">Delete and re-invite, and the same address is a new object with no MFA, no consent and no history. Key on the object ID wherever state matters.</p></div></div></div>
+  </div>
+  <div class="mr-card">
+    <div class="mr-myth"><div class="mr-row"><span class="mr-ico"><svg width="16" height="16" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8" stroke="#F76F72" stroke-width="2" stroke-linecap="round"/></svg></span><div><div class="mr-lab">Myth</div><p class="mr-txt dim">A test that shows nothing means the alert is broken.</p></div></div></div>
+    <div class="mr-real"><div class="mr-row"><span class="mr-ico"><svg width="16" height="16" viewBox="0 0 16 16"><path d="M3 8l3.5 3.5L13 5" stroke="#6FD08C" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg></span><div><div class="mr-lab">Reality</div><p class="mr-txt">Each Logic App had its own test-account exclusion list. The live app caught the test; the digest skipped it on purpose. Check the filters before the plumbing.</p></div></div></div>
+  </div>
+</div>
+
+<h2 class="head"><span class="num">06</span>Instructions for the process they actually use</h2>
+<p class="sub">The first guides were correct, and written for the wrong email.</p>
+
+<p>The first set of reviewer guides started from SharePoint's own "shared a file with you" email. The team pointed out they never send that: it lands in reviewers' junk folders, and their standard covering letter is far longer than the share box allows. They click <strong>Copy link</strong> and paste the links into their own email template. Every guide was rebuilt around that template.</p>
+
+<table class="cmp">
+  <tr><th>Guide</th><th>For</th><th>First visit</th></tr>
+  <tr><td>A</td><td>Personal email (Gmail, Yahoo)</td><td>Email code, then set up an authenticator app</td></tr>
+  <tr><td>B</td><td>Personal email that is also a Microsoft account</td><td>Microsoft's own sign-in pages, then set up an authenticator app</td></tr>
+  <tr><td>C</td><td>Work email on Microsoft 365, before the trust</td><td>Work sign-in, then a second authenticator entry for the resource tenant</td></tr>
+  <tr><td>D</td><td>Work email on Microsoft 365, after the trust</td><td>Work sign-in and work MFA only</td></tr>
+</table>
+
+<p>Two additions came from the team rather than from IT. A page on <strong>opening the link in a private window</strong> in Chrome, Edge, Firefox and Safari, because a browser already signed in to another account is the most common cause of "wrong account". And a box at the first authenticator step pointing first-timers to a one-page MFA guide. Each guide also has a short narrated walkthrough video; the team preferred a video they can attach to a covering email over a longer document.</p>
+
+<h2 class="head"><span class="num">07</span>Small traps on the way</h2>
+<ul>
+  <li><strong>Send As isn't enough</strong> for the Office 365 connector's shared-mailbox send. It returned <span class="k">404 ErrorItemNotFound</span> until the service account had Full Access (auto-mapping off).</li>
+  <li><strong>Parallel variable initialisation races.</strong> One flow failed once in a few hundred runs with "variable cannot be found". Its Initialize variable actions sat in parallel branches and the first consumer waited on only some of them. Making it run after every Init action fixed it for good.</li>
+  <li><strong>New role, old token.</strong> A managed identity's first queries return 403 for 10 to 15 minutes after the Log Analytics role is granted, and Graph app permissions can take longer to show up in its token. Build the fallback before you need it.</li>
+  <li><strong><span class="k">has_any</span> matches whole terms</strong>, not substrings. For partial app names, use <span class="k">contains</span>.</li>
+</ul>
+
+<div class="takeaway">
+  <p class="tag">The one-line model</p>
+  <p>Outside users failing to open shared files is an identity problem with a communication problem on top. Fix the sign-in where you can (trust the MFA they already did), then give the people who share a plain-English feed of who got in and why not, in the tool they already watch.</p>
+</div>
+
+<div class="sources"><h2>Sources &amp; further reading</h2><ul>
+  <li><a href="https://learn.microsoft.com/en-us/entra/external-id/cross-tenant-access-overview">Cross-tenant access overview (Microsoft Entra External ID)</a><span>Inbound trust settings for MFA and device claims</span></li>
+  <li><a href="https://learn.microsoft.com/graph/api/resources/crosstenantaccesspolicy-overview">Cross-tenant access policy API overview</a><span>Partner properties that are null inherit the default policy</span></li>
+  <li><a href="https://learn.microsoft.com/en-us/graph/api/authentication-list-methods?view=graph-rest-1.0">List authentication methods (Microsoft Graph)</a><span>Per-user methods; not meant for sweeping the whole directory</span></li>
+  <li><a href="https://techcommunity.microsoft.com/blog/identity/cross-tenant-access-settings---notes-from-the-field/4081841">Cross-tenant access settings: notes from the field</a><span>Why guests register MFA per resource tenant, and trusting it instead</span></li>
+</ul></div>
+
+
+</div>
+</article>
+
+
+<section class="comments">
+  <div class="comments-head">
+    <h2>Comments</h2>
+    <p>Questions or corrections welcome. Sign in with GitHub to join the thread.</p>
+  </div>
+  <script src="https://giscus.app/client.js"
+    data-repo="iamrammudigina/blog-comments"
+    data-repo-id="R_kgDOT2hsvg"
+    data-category="Announcements"
+    data-category-id="DIC_kwDOT2hsvs4DDOrm"
+    data-mapping="pathname"
+    data-strict="0"
+    data-reactions-enabled="1"
+    data-emit-metadata="0"
+    data-input-position="bottom"
+    data-theme="light"
+    data-lang="en"
+    crossorigin="anonymous"
+    async>
+  </script>
+</section>
+
+<footer>
+  <div class="wrap">
+    <span>© 2026 Ram Mudigina · Ground Truth</span>
+    <span><a href="/">Home</a> · <a href="/about.html">About</a> · <a href="https://www.linkedin.com/in/ram-mudigina/">LinkedIn</a></span>
+  </div>
+</footer>
+
+<div class="pal-back" id="palBack">
+  <div class="pal-dialog" role="dialog" aria-label="Search field notes">
+    <div class="pal-top"><span class="ps">PS&gt;</span>
+      <input id="palInput" placeholder="Get-FieldNote -Match … (try: TAP, KQL, PIM)" autocomplete="off"></div>
+    <div class="pal-list" id="palList"></div>
+    <div class="pal-foot"><span>↑↓ navigate</span><span>↵ open</span><span>esc close</span></div>
+  </div>
+</div>
+<div class="progress" id="progress"></div>
+<script src="/assets/blueteam.js?v=29" defer></script>
+</body>
+</html>
