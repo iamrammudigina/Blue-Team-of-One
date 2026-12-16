@@ -8,6 +8,14 @@
   "text": "CVE-2026-20961 Syncjacking Microsoft Entra Connect Sync elevation of privilege hard matching InvalidHardMatch. In-place upgrade 2.6.3.0 to 2.6.92.0, auto-upgrade Enabled does not mean current, Get-ADSyncAutoUpgrade, Get-ADSyncScheduler, Get-ADSyncConnector, Get-ADSyncConnectorRunStatus, Get-ADSyncServerConfiguration config export, Start-ADSyncSyncCycle Delta, miiserver.exe version. ADSyncAdmins, Hybrid Identity Administrator PIM, Windows PowerShell 5.1 NetNamedPipeBinding, COM 80070005. Wizard sign-in error 0x80090311 SEC_E_NO_AUTHENTICATING_AUTHORITY, Device TPM problem, /InteractiveAuth, WAM, dsregcmd /status AzureAdPrt ERROR, hybrid join Registered Pending, hybrid join not supported on domain controller, dsregcmd /leave. Connector busy, AzureADConnectHealthAgent restart, Connect Health. Application-based authentication 2.6.84.0 April 7 2027 TPM. Tier 0 sync server checklist. Test-EntraConnectSyncHealth.ps1 PowerShell script."
  },
  {
+  "url": "/posts/intune-remediation-browser-patching.html",
+  "title": "Browser patching with an Intune Remediation",
+  "excerpt": "Patching Chrome (or Edge, or Firefox) across a Windows estate with an Intune Remediation: detection flags installs below the fixed version, remediation installs the vendor's signed enterprise MSI. How to measure what's actually running, read the report, handle stragglers, and reuse it for every advisory.",
+  "vertical": "Endpoint Security",
+  "section": "Patching & updates",
+  "text": "Intune Remediations proactive remediations browser patching Google Chrome Microsoft Edge Mozilla Firefox MS-ISAC advisory arbitrary code execution. Detection script exit 1 minimum version, remediation script enterprise MSI googlechromestandaloneenterprise64.msi msiexec /qn /norestart, Get-AuthenticodeSignature signer check. new_chrome.exe pending relaunch, RelaunchNotification Required RelaunchNotificationPeriod, Administrative Templates. Enterprise App Catalog lag, Win32 app IntuneWinAppUtil requirement rule, portal error Cannot read properties of null reading appType. DeviceProcessEvents ProcessVersionInfoProductVersion running version KQL, Defender vulnerability management software inventory lag, software usage 0 devices, EnterpriseProduct MSI version. Early stable rollout cohort ap x64-stable. Run remediation preview, Intune Management Extension, Live Response. Windows Enterprise E3 E5 licensing. Detect-BrowserVersion.ps1 Remediate-BrowserUpdate.ps1"
+ },
+ {
   "url": "/posts/ti-match-open-door.html",
   "title": "The TI match was the least interesting part",
   "excerpt": "Two Sentinel TI-match alerts on firewall syslog: one Cloudflare false positive, one inbound session to an email archiver's admin page. A 1:1 NAT rule allowed any port from anywhere because Exchange Online journaling needed port 25. Fixed by restricting to TCP 25 and validating journaling still delivers.",

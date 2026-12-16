@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<script>(function(){try{var t=localStorage.getItem('gt-theme');if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t);}catch(e){}})();</script>
+<script defer src="/assets/theme.js?v=1"></script>
+<script type="application/json" id="gt-meta">{"vertical": "endpoint", "section": "patching", "fmtc": "deep", "fmt": "Deep dive + field case", "date": "2026-12-16", "title": "Patching a browser across the estate with one Intune Remediation", "teaser": "A Chrome advisory, then another six days later. Auto-update was slow, the app catalog was a build behind and the Win32 app wouldn't save. One detection script and one remediation script fixed it, and the next advisory took a one-line change.", "stitle": "Browser patching with an Intune Remediation", "excerpt": "Patching Chrome (or Edge, or Firefox) across a Windows estate with an Intune Remediation: detection flags installs below the fixed version, remediation installs the vendor's signed enterprise MSI. How to measure what's actually running, read the report, handle stragglers, and reuse it for every advisory.", "text": "Intune Remediations proactive remediations browser patching Google Chrome Microsoft Edge Mozilla Firefox MS-ISAC advisory arbitrary code execution. Detection script exit 1 minimum version, remediation script enterprise MSI googlechromestandaloneenterprise64.msi msiexec /qn /norestart, Get-AuthenticodeSignature signer check. new_chrome.exe pending relaunch, RelaunchNotification Required RelaunchNotificationPeriod, Administrative Templates. Enterprise App Catalog lag, Win32 app IntuneWinAppUtil requirement rule, portal error Cannot read properties of null reading appType. DeviceProcessEvents ProcessVersionInfoProductVersion running version KQL, Defender vulnerability management software inventory lag, software usage 0 devices, EnterpriseProduct MSI version. Early stable rollout cohort ap x64-stable. Run remediation preview, Intune Management Extension, Live Response. Windows Enterprise E3 E5 licensing. Detect-BrowserVersion.ps1 Remediate-BrowserUpdate.ps1", "vlabel": "Endpoint Security", "slabel": "Patching & updates"}</script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Patching a browser across the estate with one Intune Remediation — Ground Truth</title>
+<meta name="description" content="A reusable way to patch Chrome, Edge or Firefox across a Windows estate with an Intune Remediation: detect installs below the fixed version, install the vendor's signed enterprise MSI, measure what's really running, and reuse it for the next advisory.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,500;0,9..144,600;1,9..144,500&family=Inter:wght@400;500;600;680;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/assets/style.css?v=33">
+<style>
+  .tldr{border:1px solid var(--line); border-radius:8px; background:var(--bg-2); padding:6px 18px; margin:26px 0}
+  .tldr li{margin:10px 0; color:var(--ink-2)}
+  .tldr b{color:var(--ink)}
+  ul.check{list-style:none; padding-left:0}
+  ul.check li{padding-left:28px; position:relative; margin:9px 0; color:var(--ink-2)}
+  ul.check li:before{content:""; position:absolute; left:0; top:4px; width:15px; height:15px; border:1.5px solid var(--ink-3); border-radius:3px}
+  @media (max-width:640px){ .cmp{font-size:12.5px} .cmp th,.cmp td{padding:8px 9px; overflow-wrap:anywhere} }
+  .dl{display:inline-flex; align-items:center; font-family:var(--mono); font-size:13px; color:var(--accent);
+    border:1px solid var(--accent-dim); border-radius:9px; padding:11px 16px; text-decoration:none;
+    background:var(--signal-bg); margin:8px 10px 8px 0; transition:border-color .2s}
+  .dl:hover{border-color:var(--accent)}
+</style>
+</head>
+<body>
+
+<header class="site-head">
+  <div class="site-head-inner">
+    <a class="masthead" href="/">
+      <span class="mark">Ground <b>Truth</b></span>
+      <span class="tag">field notes · defensive security</span>
+    </a>
+    <nav class="site-nav">
+      <a href="/soc/">SOC</a>
+      <a href="/ir/">IR</a>
+      <a href="/identity/">Identity</a>
+      <a href="/endpoint/" aria-current="page">Endpoint</a>
+      <a href="/email/">Email</a>
+      <a href="/detection/">Detection</a>
+      <a href="/cloud/">Cloud</a>
+      <a href="/forensics/">Forensics</a>
+      <a href="/powershell/">PS</a>
+      <a href="/about.html">About</a>
+      <button class="kbtn" id="openPal" aria-label="Search">Search <kbd>⌘</kbd><kbd>K</kbd></button>
+    </nav>
+  </div>
+</header>
+
+<header class="hero">
+  <div class="hero-inner">
+    <p class="crumb"><a href="/">Home</a><span class="sep">›</span><a href="/endpoint/">Endpoint Security</a><span class="sep">›</span><a href="/endpoint/patching.html">Patching &amp; updates</a></p>
+    <p class="eyebrow"><span class="dot"></span>Deep dive + field case · Browser patching</p>
+    <h1>Patching a browser across the estate <em>with one Intune Remediation</em></h1>
+    <p class="lede">A "patch now" Chrome advisory landed on an estate of about 150 Chrome installs. Chrome's own updates were slow, the Intune app catalog was a build behind, and the Win32 app wouldn't save. Two short scripts in an Intune Remediation did the job. When the next advisory arrived six days later, the fix was a one-line change.</p>
+    <div class="byline">
+      <span><b>Ram Mudigina</b></span>
+      <span>December 16, 2026</span>
+      <span>~10 min read</span>
+    </div>
+  </div>
+</header>
+
+<article>
+<div class="wrap">
+
+<div class="tldr">
+<ul>
+  <li><b>Problem:</b> browsers get critical fixes every week or two. "Auto-update is on" doesn't mean the running browser is patched.</li>
+  <li><b>Measure:</b> use the version that's actually <em>running</em> (process events), not the software inventory, which lags by days.</li>
+  <li><b>Fix:</b> an Intune Remediation. Detection flags installs below the fixed version. Remediation downloads the vendor's enterprise MSI, checks its signature and installs it. Devices without the browser are never touched.</li>
+  <li><b>Result:</b> 59 devices fixed in the first 30 minutes, and 78% of the estate within three days, with the rest offline. The next advisory took a one-line edit.</li>
+  <li><b>Works for:</b> Chrome, Edge and Firefox. Both scripts are at the end.</li>
+</ul>
+</div>
+
+<h2 class="head"><span class="num">01</span>The patch you'll do most often</h2>
+<p class="sub">Browsers are the front door for drive-by attacks, and the fixes keep coming.</p>
+
+<p>Chrome and Edge ship security fixes on a weekly or fortnightly rhythm, often dozens of CVEs at a time, with "arbitrary code execution" in the title. Every one of those advisories comes with the same question from the client: <em>are we patched?</em> Browsers update themselves, so the honest answer is usually "mostly, probably". That's not much of an answer.</p>
+
+<div class="mr">
+  <div class="mr-card">
+    <div class="mr-myth"><div class="mr-row"><span class="mr-ico"><svg width="16" height="16" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8" stroke="#F76F72" stroke-width="2" stroke-linecap="round"/></svg></span><div><div class="mr-lab">Myth</div><p class="mr-txt dim">Auto-update is on, so every browser is patched within a day.</p></div></div></div>
+    <div class="mr-real"><div class="mr-row"><span class="mr-ico"><svg width="16" height="16" viewBox="0 0 16 16"><path d="M3 8l3.5 3.5L13 5" stroke="#6FD08C" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg></span><div><div class="mr-lab">Reality</div><p class="mr-txt">Vendors roll new builds out to a growing share of devices over several days. Even once a build is downloaded, the <strong>old version keeps running</strong> until the browser restarts, and some people leave it open for a week.</p></div></div></div>
+  </div>
+</div>
+
+<p>In this case Chrome's updater was healthy. A forced-relaunch policy was in place too. Two hours after the advisory, though, Google's rollout had moved the estate from 22 fixed devices to 24. That's too slow for "patch now".</p>
+
+<h2 class="head"><span class="num">02</span>Measure what's running, not what's installed</h2>
+<p class="sub">Three places report a browser version. Only one of them is current.</p>
+
+<table class="cmp">
+  <tr><th>Source</th><th>What it told me</th><th>Trust it for</th></tr>
+  <tr><td>Defender vulnerability management, software inventory</td><td>Devices "exposed" for days after they were fixed. Its "devices using this software" showed <strong>0 of 148</strong> while over 100 devices ran Chrome that day</td><td>The official exposure number, which catches up last</td></tr>
+  <tr><td>Installed programs (the MSI's registered version)</td><td>The version from the <em>original</em> MSI install. Chrome updates itself afterwards, so a device running 160 still listed 158</td><td>Nothing version-related</td></tr>
+  <tr><td><span class="k">DeviceProcessEvents</span> in Advanced Hunting</td><td>The version of the executable that actually started, minutes ago</td><td><strong>Truth</strong>: what users are browsing with</td></tr>
+</table>
+
+<p>This query became the scoreboard for the whole job. Change the fixed version and the file name for Edge (<span class="k">msedge.exe</span>) or Firefox (<span class="k">firefox.exe</span>):</p>
+
+<pre class="code">let Fixed = parse_version("159.0.8154.107");
+DeviceProcessEvents
+| where Timestamp &gt; ago(1d)
+| where FileName =~ "chrome.exe"
+| summarize arg_max(Timestamp, ProcessVersionInfoProductVersion) by DeviceName
+| extend Status = iff(parse_version(ProcessVersionInfoProductVersion) &gt;= Fixed, "Fixed", "Vulnerable")
+| summarize Devices = count() by ChromeVersion = ProcessVersionInfoProductVersion, Status
+| sort by ChromeVersion desc</pre>
+
+<p>For the stragglers, the same idea per device, joined to when each device was last seen. Devices that come back with no browser activity in 30 days are worth a second look later:</p>
+
+<pre class="code">let Devices = dynamic(["pc-001","pc-002"]);   <b>// the devices still flagged</b>
+let Chrome = DeviceProcessEvents
+| where Timestamp &gt; ago(30d) and FileName =~ "chrome.exe"
+| extend Host = tolower(tostring(split(DeviceName, ".")[0]))
+| where Host in (Devices)
+| summarize arg_max(Timestamp, ProcessVersionInfoProductVersion) by Host;
+let Seen = DeviceInfo
+| where Timestamp &gt; ago(30d)
+| extend Host = tolower(tostring(split(DeviceName, ".")[0]))
+| where Host in (Devices)
+| summarize LastSeen = max(Timestamp) by Host;
+print Host = Devices
+| mv-expand Host to typeof(string)
+| join kind=leftouter Chrome on Host
+| join kind=leftouter Seen on Host
+| project Host, Version = ProcessVersionInfoProductVersion, LastBrowserRun = Timestamp, LastSeen</pre>
+
+<h2 class="head"><span class="num">03</span>The options, and why I ended up with a remediation</h2>
+<p class="sub">Each of the usual tools failed differently on the day.</p>
+
+<table class="cmp">
+  <tr><th>Option</th><th>The appeal</th><th>Where it fell short</th></tr>
+  <tr><td>Browser's own updater + forced relaunch</td><td>Already there, costs nothing</td><td>Staged rollout: two more devices in two hours</td></tr>
+  <tr><td>Intune Enterprise App Catalog app</td><td>Auto-updating, no packaging</td><td>The catalog was still on the previous build when the advisory landed</td></tr>
+  <tr><td>Win32 app (enterprise MSI + requirement rule)</td><td>Full control over the version</td><td>The portal refused to save it, every time: <span class="k">Cannot read properties of null (reading 'appType')</span>. It also needs repackaging for every release</td></tr>
+  <tr><td><strong>Intune Remediation</strong></td><td>Two text scripts, no packaging, runs on a schedule, and the report is an inventory too</td><td>Needs Windows Enterprise E3/E5 (or Education A3/A5) per user. Business Premium alone doesn't include it</td></tr>
+</table>
+
+<div class="analogy"><p class="tag">Mental model</p><p>The Win32 app is a parcel you have to repack every time the contents change. The remediation is a standing instruction: <em>"if this browser is older than X, fetch the current one from the vendor and install it."</em> When the next advisory arrives, you change X.</p></div>
+
+<h2 class="head"><span class="num">04</span>How the two scripts work</h2>
+<p class="sub">Detection decides. Remediation acts. Intune re-runs detection to confirm.</p>
+
+<figure>
+<svg viewBox="0 0 720 250" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Detection checks whether the browser is installed, whether its version meets the minimum, and whether a newer build is staged for relaunch. Only if all fail does it exit 1. Remediation then downloads the vendor MSI, verifies its signature, installs it silently, and Intune re-runs detection.">
+<defs><marker id="ba" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M2 1L8 5L2 9" fill="none" stroke="#8A93A1" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>
+<g font-family="Inter,sans-serif">
+  <text x="10" y="22" font-size="11" font-weight="600" fill="#5A6472">DETECTION (every run)</text>
+  <rect x="10" y="34" width="150" height="58" rx="10" fill="#EAF2F1" stroke="#2F7A73" stroke-width="1"/>
+  <text x="85" y="58" text-anchor="middle" font-size="11" font-weight="600" fill="#1F4F4A">Browser in</text>
+  <text x="85" y="74" text-anchor="middle" font-size="11" font-weight="600" fill="#1F4F4A">Program Files?</text>
+  <line x1="160" y1="63" x2="190" y2="63" stroke="#8A93A1" stroke-width="1.4" marker-end="url(#ba)"/>
+  <rect x="190" y="34" width="150" height="58" rx="10" fill="#EAF2F1" stroke="#2F7A73" stroke-width="1"/>
+  <text x="265" y="58" text-anchor="middle" font-size="11" font-weight="600" fill="#1F4F4A">Version ≥</text>
+  <text x="265" y="74" text-anchor="middle" font-size="11" font-weight="600" fill="#1F4F4A">minimum?</text>
+  <line x1="340" y1="63" x2="370" y2="63" stroke="#8A93A1" stroke-width="1.4" marker-end="url(#ba)"/>
+  <rect x="370" y="34" width="150" height="58" rx="10" fill="#EAF2F1" stroke="#2F7A73" stroke-width="1"/>
+  <text x="445" y="58" text-anchor="middle" font-size="11" font-weight="600" fill="#1F4F4A">Newer build staged</text>
+  <text x="445" y="74" text-anchor="middle" font-size="11" font-weight="600" fill="#1F4F4A">for relaunch?</text>
+  <line x1="520" y1="63" x2="550" y2="63" stroke="#8A93A1" stroke-width="1.4" marker-end="url(#ba)"/>
+  <rect x="550" y="34" width="160" height="58" rx="10" fill="#FBE9E9" stroke="#A32D2D" stroke-width="1"/>
+  <text x="630" y="58" text-anchor="middle" font-size="11" font-weight="600" fill="#7A1F1F">exit 1</text>
+  <text x="630" y="74" text-anchor="middle" font-size="10" fill="#7A1F1F">"below minimum"</text>
+  <text x="85" y="110" text-anchor="middle" font-size="9.5" fill="#5A6472">no → exit 0</text>
+  <text x="265" y="110" text-anchor="middle" font-size="9.5" fill="#5A6472">yes → exit 0</text>
+  <text x="445" y="110" text-anchor="middle" font-size="9.5" fill="#5A6472">yes → exit 0</text>
+  <line x1="630" y1="92" x2="630" y2="150" stroke="#8A93A1" stroke-width="1.4" marker-end="url(#ba)"/>
+  <text x="10" y="142" font-size="11" font-weight="600" fill="#5A6472">REMEDIATION (only after exit 1)</text>
+  <rect x="550" y="152" width="160" height="58" rx="10" fill="#FBF1DC" stroke="#B0700C" stroke-width="1"/>
+  <text x="630" y="176" text-anchor="middle" font-size="11" font-weight="600" fill="#6B430A">Download vendor</text>
+  <text x="630" y="192" text-anchor="middle" font-size="11" font-weight="600" fill="#6B430A">enterprise MSI</text>
+  <line x1="550" y1="181" x2="520" y2="181" stroke="#8A93A1" stroke-width="1.4" marker-end="url(#ba)"/>
+  <rect x="370" y="152" width="150" height="58" rx="10" fill="#FBF1DC" stroke="#B0700C" stroke-width="1"/>
+  <text x="445" y="176" text-anchor="middle" font-size="11" font-weight="600" fill="#6B430A">Signed by the</text>
+  <text x="445" y="192" text-anchor="middle" font-size="11" font-weight="600" fill="#6B430A">vendor?</text>
+  <line x1="370" y1="181" x2="340" y2="181" stroke="#8A93A1" stroke-width="1.4" marker-end="url(#ba)"/>
+  <rect x="190" y="152" width="150" height="58" rx="10" fill="#FBF1DC" stroke="#B0700C" stroke-width="1"/>
+  <text x="265" y="176" text-anchor="middle" font-size="11" font-weight="600" fill="#6B430A">msiexec /qn</text>
+  <text x="265" y="192" text-anchor="middle" font-size="11" font-weight="600" fill="#6B430A">/norestart</text>
+  <line x1="190" y1="181" x2="160" y2="181" stroke="#8A93A1" stroke-width="1.4" marker-end="url(#ba)"/>
+  <rect x="10" y="152" width="150" height="58" rx="10" fill="#EAF2F1" stroke="#2F7A73" stroke-width="1"/>
+  <text x="85" y="176" text-anchor="middle" font-size="11" font-weight="600" fill="#1F4F4A">Intune re-runs</text>
+  <text x="85" y="192" text-anchor="middle" font-size="11" font-weight="600" fill="#1F4F4A">detection</text>
+  <text x="445" y="230" text-anchor="middle" font-size="9.5" fill="#5A6472">no → exit 1, nothing installed</text>
+</g>
+</svg>
+<figcaption><b>Three ways out with exit 0, one way in to the fix.</b> A device without the browser never gets it installed, which is what makes "assign to All Devices" safe.</figcaption>
+</figure>
+
+<p>Three details carry most of the weight:</p>
+<ul>
+  <li><strong>"Not installed" is a pass.</strong> The detection only looks in Program Files and exits 0 if the browser isn't there. That's the remediation's version of a Win32 requirement rule, and it means you can assign it to All Devices without spreading the browser to PCs that never had it.</li>
+  <li><strong>"Staged" is a pass.</strong> Chromium browsers download the new build next to the old one (<span class="k">new_chrome.exe</span>, <span class="k">new_msedge.exe</span>) and swap on restart. Without this check, the script would reinstall the same MSI every hour on every device where someone keeps the browser open.</li>
+  <li><strong>The download URL always serves the latest stable build.</strong> So the remediation script never changes between advisories. Only the minimum version in detection does. Checking the signer before installing keeps a hijacked download from becoming a SYSTEM-level install.</li>
+</ul>
+
+<h2 class="head"><span class="num">05</span>Setting it up</h2>
+<p class="sub">About ten minutes in the Intune admin center.</p>
+
+<table class="cmp">
+  <tr><th>Step</th><th>Where / what</th></tr>
+  <tr><td>1. Edit the scripts</td><td>Set <span class="k">$Browser</span> in both, and <span class="k">$MinVersion</span> in detection to the advisory's fixed version</td></tr>
+  <tr><td>2. Create</td><td><em>Devices → Scripts and remediations → Create</em>. Give it a generic name, like <span class="k">Chrome minimum version</span>, because you'll reuse it</td></tr>
+  <tr><td>3. Settings</td><td>Upload both scripts. Run as logged-on user: <strong>No</strong>. Signature check: <strong>No</strong>. 64-bit PowerShell: <strong>Yes</strong></td></tr>
+  <tr><td>4. Pilot</td><td>Assign to a one-device group, or use <em>Device → Run remediation (preview)</em>. Confirm the output says "MSI installed" and then "OK" or "pending relaunch"</td></tr>
+  <tr><td>5. Assign</td><td><strong>All Devices</strong>, schedule <strong>Hourly</strong> while the rollout runs</td></tr>
+  <tr><td>6. Afterwards</td><td>Switch to <strong>Daily</strong> and leave it assigned, so devices that come back online get caught</td></tr>
+</table>
+
+<div class="caveat">
+  <span class="cv-ico"><svg width="20" height="20" viewBox="0 0 20 20"><path d="M10 3l7 13H3z" fill="none" stroke="#A5690B" stroke-width="1.6" stroke-linejoin="round"/><path d="M10 8v4" stroke="#A5690B" stroke-width="1.6" stroke-linecap="round"/><circle cx="10" cy="14.4" r="1" fill="#A5690B"/></svg></span>
+  <div><h3>Installed isn't running. Pair it with a relaunch policy</h3><p>If the browser is open, the MSI only stages the new build. For Chrome and Edge, set <span class="k">RelaunchNotification</span> to <em>Required</em> with a <span class="k">RelaunchNotificationPeriod</span> (24 hours worked well) in an Administrative Templates profile. Then the restart is forced instead of hoped for. Firefox has no equivalent, so remind users to restart it.</p></div>
+</div>
+
+<h2 class="head"><span class="num">06</span>Reading the report</h2>
+<p class="sub">Two bars, and they answer different questions.</p>
+
+<table class="cmp">
+  <tr><th>Label</th><th>What it means here</th></tr>
+  <tr><td>Detection: <em>Without issues</em></td><td>Already fixed, update staged, <strong>or browser not installed</strong>. Nothing was done</td></tr>
+  <tr><td>Detection: <em>With issues</em></td><td>Below the minimum, so the remediation ran</td></tr>
+  <tr><td>Remediation: <em>Issue fixed</em></td><td>Installed, and the re-check passed (fixed or staged)</td></tr>
+  <tr><td>Remediation: <em>Failed</em></td><td>The install didn't happen. Read the device's script output column</td></tr>
+</table>
+
+<p>One trap: don't report "without issues" as "patched". It includes every PC that doesn't have the browser at all. The per-device export, with its pre- and post-detection output, gives you the real version list.</p>
+
+<h2 class="head"><span class="num">07</span>What the rollout looked like</h2>
+<p class="sub">Fast for online devices. The long tail was the devices that weren't on.</p>
+
+<p>Thirty minutes after assignment, 85 devices had reported: 60 needed the update, 59 got it, and 1 failed and succeeded on a later run. Three days later the estate looked like this:</p>
+
+<table class="cmp">
+  <tr><th>State</th><th>Devices</th><th>Action</th></tr>
+  <tr><td>Running the fixed version</td><td>106</td><td>None</td></tr>
+  <tr><td>Installed, waiting for a browser restart</td><td>10</td><td>None. The relaunch policy handles it</td></tr>
+  <tr><td>Offline since before the remediation went out</td><td>13</td><td>None. They update when they come back</td></tr>
+  <tr><td>Offline for weeks</td><td>10</td><td>Ask the client which are retired</td></tr>
+  <tr><td>Browser installed, not opened in 30 days</td><td>7</td><td>Candidates to uninstall, with approval</td></tr>
+  <tr><td>Online, but never ran the remediation</td><td>2</td><td>Investigate the device (below)</td></tr>
+</table>
+
+<p>That came to 116 of 148 updated (78%), with everything left explained. Six days later a second advisory raised the fixed version again. I changed one line in detection and set the schedule back to hourly. Within the hour, 96 of the 102 active devices were flagged, and the remediation was installing the new build.</p>
+
+<h2 class="head"><span class="num">08</span>The edge cases</h2>
+<p class="sub">Each looked like a problem. Most weren't.</p>
+
+<table class="cmp">
+  <tr><th>What I saw</th><th>What it was</th><th>What to do</th></tr>
+  <tr><td>One device on the <em>next major</em> version, ahead of everyone</td><td>Stable channel (<span class="k">ap = x64-stable</span>), but its Google Update cohort was named "…Rollout". An early-release group</td><td>Nothing. It's ahead, not broken</td></tr>
+  <tr><td>Fixed build staged for days, old version still running</td><td>The browser was never closed, and the relaunch policy wasn't biting on that PC</td><td>Check <span class="k">chrome://policy</span> on the device. Ask the user to restart</td></tr>
+  <tr><td>Device online and Intune-managed, but no remediation result</td><td>Intune Management Extension not running the script</td><td>Sync, then <em>Run remediation (preview)</em>. Restart if needed. Live Response running the remediation script is the fallback</td></tr>
+  <tr><td>Browser back on a PC it had been removed from</td><td>Someone reinstalled it</td><td>Ask before removing again. Someone may need it</td></tr>
+  <tr><td>Domain controller with Chrome</td><td>Servers aren't in Intune</td><td>Update it by hand, then question why a browser is on a DC</td></tr>
+  <tr><td>Per-user installs in AppData</td><td>Out of reach of both scripts</td><td>Find them with the process query (FolderPath) and remove them</td></tr>
+</table>
+
+<h2 class="head"><span class="num">09</span>Telling the client</h2>
+<p class="sub">Give one honest number, then explain the rest.</p>
+
+<p>Clients want a percentage and an assurance. Give both, and keep them true: count "staged, finishes on next restart" as updated <em>but say so</em>, never count devices without the browser, and give a reason for every device that isn't fixed. Something like: <em>"116 of 148 devices (78%) are updated. On 10 of them the update finishes on the next browser restart. The other 32 are offline and will update automatically when they reconnect, apart from 2 we're fixing directly."</em></p>
+
+<ul class="check">
+  <li>Measure running versions with process events, not the software inventory.</li>
+  <li>Detection: "not installed" and "staged for relaunch" are both exit 0.</li>
+  <li>Remediation: vendor's latest enterprise MSI, signer checked, silent install.</li>
+  <li>Relaunch policy in place for Chromium browsers.</li>
+  <li>Hourly during the rollout, daily afterwards, and leave it assigned.</li>
+  <li>Generic name, so the next advisory is a one-line change.</li>
+  <li>Report with the stragglers explained, and get approval before uninstalling anything unused.</li>
+</ul>
+
+<h2 class="head"><span class="num">10</span>The scripts</h2>
+<p class="sub">Same config block in both: pick the browser, set the version.</p>
+
+<p><span class="k">Detect-BrowserVersion.ps1</span> checks Program Files for Chrome, Edge or Firefox and compares the version with <span class="k">$MinVersion</span>, treating a staged update as fixed. <span class="k">Remediate-BrowserUpdate.ps1</span> downloads the matching vendor enterprise MSI, rejects it unless it's validly signed by the vendor, and installs it silently. The Chrome path is the one I ran in production. Test the Edge and Firefox links on a pilot device first, and swap in Mozilla's ESR MSI if your estate runs ESR.</p>
+
+<pre class="code">$Browser    = 'Chrome'                   <b># Chrome | Edge | Firefox</b>
+$MinVersion = [version]'159.0.8154.107'  <b># the fixed version from the advisory</b></pre>
+
+<a class="dl" href="/assets/scripts/Detect-BrowserVersion.ps1" download>&#8681;&nbsp; Detect-BrowserVersion.ps1</a>
+<a class="dl" href="/assets/scripts/Remediate-BrowserUpdate.ps1" download>&#8681;&nbsp; Remediate-BrowserUpdate.ps1</a>
+
+<div class="takeaway">
+  <p class="tag">The one-line model</p>
+  <p>Don't repackage the browser for every advisory. Keep one remediation that says "older than X? fetch the vendor's current build", measure what's actually running, and for each new advisory just change X.</p>
+</div>
+
+<div class="sources">
+<h2>Sources &amp; further reading</h2>
+<ul>
+  <li><a href="https://learn.microsoft.com/en-us/intune/intune-service/fundamentals/remediations">Microsoft Learn: Remediations</a><span>script packages, exit codes, schedules, licensing prerequisites</span></li>
+  <li><a href="https://learn.microsoft.com/en-us/defender-xdr/advanced-hunting-deviceprocessevents-table">DeviceProcessEvents table</a><span>the process data behind the "what's running" query</span></li>
+  <li><a href="https://chromeenterprise.google/download/">Chrome Enterprise downloads</a><span>the stable enterprise MSI used by the remediation</span></li>
+  <li><a href="https://chromeenterprise.google/policies/#RelaunchNotification">Chrome policy: RelaunchNotification</a><span>forcing the restart that turns "installed" into "running"</span></li>
+</ul>
+</div>
+
+<p class="disclaimer">Anonymised from real support work. Client, device, people and ticket details have been changed or left out; the numbers, the errors and the scripts are real.</p>
+
+</div>
+</article>
+
+
+<div class="connect">
+<div class="row"><span class="lab">Filed under</span><a class="lk" href="/endpoint/patching.html"><div class="t">Endpoint Security › Patching &amp; updates</div><div class="d">Browse this part of the knowledge base.</div></a></div>
+<div class="row"><span class="lab">Related</span><div class="grid2"><a class="lk" href="/posts/intune-hybrid-enrollment.html"><div class="t">Hybrid Intune auto-enrollment, end to end</div><div class="d">Endpoint Security · Hardening &amp; compliance</div></a><a class="lk" href="/posts/entra-connect-syncjacking-upgrade.html"><div class="t">Patching Syncjacking on four sync servers, and the domain controller that wouldn't sign in</div><div class="d">Identity Security · Privileged access</div></a></div></div>
+</div>
+
+<section class="comments">
+  <div class="comments-head">
+    <h2>Comments</h2>
+    <p>Questions or corrections welcome. Sign in with GitHub to join the thread.</p>
+  </div>
+  <script src="https://giscus.app/client.js"
+    data-repo="iamrammudigina/blog-comments"
+    data-repo-id="R_kgDOT2hsvg"
+    data-category="Announcements"
+    data-category-id="DIC_kwDOT2hsvs4DDOrm"
+    data-mapping="pathname"
+    data-strict="0"
+    data-reactions-enabled="1"
+    data-emit-metadata="0"
+    data-input-position="bottom"
+    data-theme="light"
+    data-lang="en"
+    crossorigin="anonymous"
+    async>
+  </script>
+</section>
+
+<footer><div class="wrap">
+  <span>© 2026 Ram Mudigina · Ground Truth</span>
+  <span><a href="/">Home</a> · <a href="/endpoint/">Endpoint</a> · <a href="https://www.linkedin.com/in/ram-mudigina/">LinkedIn</a></span>
+</div></footer>
+
+<div class="pal-back" id="palBack">
+  <div class="pal-dialog" role="dialog" aria-label="Search field notes">
+    <div class="pal-top"><span class="ps">PS&gt;</span>
+      <input id="palInput" placeholder="Get-FieldNote -Match … (try: TAP, KQL, PIM)" autocomplete="off"></div>
+    <div class="pal-list" id="palList"></div>
+    <div class="pal-foot"><span>↑↓ navigate</span><span>↵ open</span><span>esc close</span></div>
+  </div>
+</div>
+<div class="progress" id="progress"></div>
+<script src="/assets/blueteam.js?v=29" defer></script>
+</body>
+</html>
