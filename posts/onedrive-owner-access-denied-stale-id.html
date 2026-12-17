@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<script>(function(){try{var t=localStorage.getItem('gt-theme');if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t);}catch(e){}})();</script>
+<script defer src="/assets/theme.js?v=1"></script>
+<script type="application/json" id="gt-meta">{"vertical": "forensics", "section": "onedrive-preservation", "fmtc": "short", "fmt": "Support case", "date": "2026-12-17", "title": "Listed as owner, still Access Denied on their own OneDrive", "teaser": "A user can't open their own OneDrive, yet they're right there in the site admin list. The giveaway is a 1 on the end of the URL, and the fix works even when token protection blocks your SharePoint PowerShell.", "ord": 3, "text": "Home › Digital Forensics › OneDrive &amp; SharePoint preservation Support case · OneDrive access Listed as owner, still Access Denied A user opens their own OneDrive from the app launcher and gets SharePoint's Access Denied page. You check the site admins, and they're listed. The licence is fine and nothing is locked. The detail that explains it is a single 1 at the end of the URL. Ram Mudigina December 17, 2026 ~6 min read The ticket is short: \"I can't get into my OneDrive.\" The screenshot shows AccessDenied.aspx on a URL like …/personal/alex_morgan_contoso_com 1 . It's the user's own OneDrive, opened from the waffle, with the right account signed in. This is a real support case, anonymized. It's worth writing up for two reasons. The usual first move, SharePoint PowerShell, was blocked by the tenant's own Conditional Access. And the obvious fix, adding the user back as admin, doesn't work for this cause. 01 Read the URL before anything else A number on the end of a OneDrive address tells you how it got there. OneDrive URLs come from the UPN: alex.morgan@contoso.com becomes /personal/alex_morgan_contoso_com . When SharePoint provisions a OneDrive and that address is already taken, it adds a number, …_com1 , then …_com2 . So a suffix usually means an earlier OneDrive with the same name still existed when this one was created. The common reasons are an account that was deleted and recreated, a rehire, or a UPN that changed and then changed back. That points straight at the most likely cause: a site user ID mismatch . Each Entra account carries a unique internal ID (historically the PUID). SharePoint stores that ID in each site's user information list. When an account is recreated with the same UPN, it gets a new ID. The site still holds the old one, so the user's sign-in no longer matches the user the site has on record. Mental model The name on the lease is right, but the ID number on file belongs to the previous tenant with the same name. The doorman checks the number, not the name. Re-writing the name on the lease changes nothing. You have to clear the old record so the new ID gets written in. 02 When your PowerShell is blocked Token protection stopped the SharePoint management shell. The browser portals still worked. The usual first step is to list every OneDrive for the user and compare them: Connect-SPOService -Url https://contoso-admin.sharepoint.com Get-SPOSite -IncludePersonalSite $true -Limit All -Filter \"Url -like 'alex_morgan'\" | Select Url, Owner, LockState, LastContentModifiedDate In this tenant, that sign-in failed with \"An organization security policy requiring token protection is preventing this application from accessing the resource.\" A Conditional Access policy required token-bound sessions, and the SharePoint Online Management Shell can't meet that requirement. Don't ask for a policy exclusion just to run a cmdlet Carving an admin account out of a token protection policy weakens the control that protects your most valuable sess"}</script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Listed as owner, still Access Denied on their own OneDrive — Ground Truth</title>
+<meta name="description" content="A user can't open their own OneDrive, yet they're right there in the site admin list. The giveaway is a 1 on the end of the URL, and the fix works even when token protection blocks your SharePoint PowerShell.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,500;0,9..144,600;1,9..144,500&family=Inter:wght@400;500;600;680;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/assets/style.css?v=33">
+</head>
+<body>
+
+<header class="site-head">
+  <div class="site-head-inner">
+    <a class="masthead" href="/">
+      <span class="mark">Ground <b>Truth</b></span>
+      <span class="tag">field notes · defensive security</span>
+    </a>
+    <nav class="site-nav">
+      <a href="/soc/">SOC</a>
+      <a href="/ir/">IR</a>
+      <a href="/identity/">Identity</a>
+      <a href="/endpoint/">Endpoint</a>
+      <a href="/email/">Email</a>
+      <a href="/detection/">Detection</a>
+      <a href="/cloud/">Cloud</a>
+      <a href="/forensics/" aria-current="page">Forensics</a>
+      <a href="/powershell/">PS</a>
+      <a href="/about.html">About</a>
+      <button class="kbtn" id="openPal" aria-label="Search">Search <kbd>⌘</kbd><kbd>K</kbd></button>
+    </nav>
+  </div>
+</header>
+
+<header class="hero">
+  <div class="hero-inner">
+    <p class="crumb"><a href="/">Home</a><span class="sep">›</span><a href="/forensics/">Digital Forensics</a><span class="sep">›</span><a href="/forensics/onedrive-preservation.html">OneDrive &amp; SharePoint preservation</a></p>
+    <p class="eyebrow"><span class="dot"></span>Support case · OneDrive access</p>
+    <h1>Listed as owner, <em>still Access Denied</em></h1>
+    <p class="lede">A user opens their own OneDrive from the app launcher and gets SharePoint's <span class="k">Access Denied</span> page. You check the site admins, and they're listed. The licence is fine and nothing is locked. The detail that explains it is a single <span class="k">1</span> at the end of the URL.</p>
+    <div class="byline">
+      <span><b>Ram Mudigina</b></span>
+      <span>December 17, 2026</span>
+      <span>~6 min read</span>
+    </div>
+  </div>
+</header>
+
+<article>
+<div class="wrap">
+
+<p>The ticket is short: <em>"I can't get into my OneDrive."</em> The screenshot shows <span class="k">AccessDenied.aspx</span> on a URL like <span class="k">…/personal/alex_morgan_contoso_com<b>1</b></span>. It's the user's own OneDrive, opened from the waffle, with the right account signed in.</p>
+
+<p>This is a real support case, anonymized. It's worth writing up for two reasons. The usual first move, SharePoint PowerShell, was blocked by the tenant's own Conditional Access. And the obvious fix, adding the user back as admin, doesn't work for this cause.</p>
+
+<h2 class="head"><span class="num">01</span>Read the URL before anything else</h2>
+<p class="sub">A number on the end of a OneDrive address tells you how it got there.</p>
+
+<p>OneDrive URLs come from the UPN: <span class="k">alex.morgan@contoso.com</span> becomes <span class="k">/personal/alex_morgan_contoso_com</span>. When SharePoint provisions a OneDrive and that address is already taken, it adds a number, <span class="k">…_com1</span>, then <span class="k">…_com2</span>. So a suffix usually means an earlier OneDrive with the same name still existed when this one was created. The common reasons are an account that was deleted and recreated, a rehire, or a UPN that changed and then changed back.</p>
+
+<p>That points straight at the most likely cause: a <strong>site user ID mismatch</strong>. Each Entra account carries a unique internal ID (historically the PUID). SharePoint stores that ID in each site's user information list. When an account is recreated with the same UPN, it gets a new ID. The site still holds the old one, so the user's sign-in no longer matches the user the site has on record.</p>
+
+<div class="analogy">
+  <p class="tag">Mental model</p>
+  <p>The name on the lease is right, but the ID number on file belongs to the previous tenant with the same name. The doorman checks the number, not the name. Re-writing the name on the lease changes nothing. You have to clear the old record so the new ID gets written in.</p>
+</div>
+
+<h2 class="head"><span class="num">02</span>When your PowerShell is blocked</h2>
+<p class="sub">Token protection stopped the SharePoint management shell. The browser portals still worked.</p>
+
+<p>The usual first step is to list every OneDrive for the user and compare them:</p>
+
+<pre class="code"><b>Connect-SPOService</b> -Url https://contoso-admin.sharepoint.com
+<b>Get-SPOSite</b> -IncludePersonalSite $true -Limit All -Filter "Url -like 'alex_morgan'" |
+  Select Url, Owner, LockState, LastContentModifiedDate</pre>
+
+<p>In this tenant, that sign-in failed with <em>"An organization security policy requiring token protection is preventing this application from accessing the resource."</em> A Conditional Access policy required token-bound sessions, and the SharePoint Online Management Shell can't meet that requirement.</p>
+
+<div class="caveat">
+  <span class="cv-ico"><svg width="20" height="20" viewBox="0 0 20 20"><path d="M10 3l7 13H3z" fill="none" stroke="#A5690B" stroke-width="1.6" stroke-linejoin="round"/><path d="M10 8v4" stroke="#A5690B" stroke-width="1.6" stroke-linecap="round"/><circle cx="10" cy="14.4" r="1" fill="#A5690B"/></svg></span>
+  <div>
+    <h3>Don't ask for a policy exclusion just to run a cmdlet</h3>
+    <p>Carving an admin account out of a token protection policy weakens the control that protects your most valuable sessions, and it's often not your control to change. Everything this case needed could be done in the browser admin portals, which policies scoped to desktop and mobile apps usually don't cover. If a step really does need PowerShell, hand it to the tenant owner to run from a compliant device.</p>
+  </div>
+</div>
+
+<h2 class="head"><span class="num">03</span>Rule things out in order</h2>
+<p class="sub">Each check takes a minute in the portal and removes one explanation.</p>
+
+<table class="cmp">
+  <tr><th>Check (where)</th><th>Result here</th></tr>
+  <tr><td>Which OneDrive the account is linked to (M365 admin center › user › OneDrive tab)</td><td>The <span class="k">_com1</span> site. "Create link to files" also gives you site admin access.</td></tr>
+  <tr><td>Site collection admins (<span class="k">_layouts/15/mngsiteadmin.aspx</span>)</td><td>User already listed. Not a missing permission.</td></tr>
+  <tr><td>Site lock</td><td>An admin could open the site, so it isn't <span class="k">NoAccess</span>-locked.</td></tr>
+  <tr><td>Signed-in account</td><td>Correct UPN, and the admin entry resolves to the same UPN.</td></tr>
+  <tr><td>Licence (Entra › user › Licenses › expand the SKU)</td><td>E5 through a group, with SharePoint (Plan 2) on. Check the service plan, not just the SKU.</td></tr>
+  <tr><td>Tenant OneDrive restriction (SharePoint admin › Access control)</td><td>"Restrict OneDrive access" was off.</td></tr>
+</table>
+
+<p>When the user is listed as admin, signs in as the same UPN, is licensed, and nothing is restricted or locked, the remaining cause is the ID mismatch.</p>
+
+<div class="mr">
+  <div class="mr-card">
+    <div class="mr-myth"><div class="mr-row"><span class="mr-ico"><svg width="16" height="16" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8" stroke="#A32D2D" stroke-width="2" stroke-linecap="round"/></svg></span><div><div class="mr-lab">Myth</div><p class="mr-txt dim">If they're in the site admin list, they have access.</p></div></div></div>
+    <div class="mr-real"><div class="mr-row"><span class="mr-ico"><svg width="16" height="16" viewBox="0 0 16 16"><path d="M3 8l3.5 3.5L13 5" stroke="#3B6D11" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg></span><div><div class="mr-lab">Reality</div><p class="mr-txt">The list shows a name. Authorization checks the stored ID. A stale entry looks exactly like a correct one in the UI.</p></div></div></div>
+  </div>
+  <div class="mr-card">
+    <div class="mr-myth"><div class="mr-row"><span class="mr-ico"><svg width="16" height="16" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8" stroke="#A32D2D" stroke-width="2" stroke-linecap="round"/></svg></span><div><div class="mr-lab">Myth</div><p class="mr-txt dim">Remove them and add them back as admin.</p></div></div></div>
+    <div class="mr-real"><div class="mr-row"><span class="mr-ico"><svg width="16" height="16" viewBox="0 0 16 16"><path d="M3 8l3.5 3.5L13 5" stroke="#3B6D11" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg></span><div><div class="mr-lab">Reality</div><p class="mr-txt">Adding them again resolves to the same stale entry in the user list. You have to delete that entry first, and SharePoint won't let you delete the primary owner.</p></div></div></div>
+  </div>
+</div>
+
+<h2 class="head"><span class="num">04</span>The fix without PowerShell</h2>
+<p class="sub">Swap the primary owner, delete the stale entry, add the user back.</p>
+
+<p>Microsoft's own route is the <strong>Site User ID Mismatch</strong> diagnostic: in the Microsoft 365 admin center, open Help &amp; Support and search <em>Diag: Site User ID Mismatch</em>, then give it the UPN and the OneDrive URL. Try it first. If you can't run it, or it doesn't fix the problem, do the same thing by hand.</p>
+
+<p>The manual fix has one obstacle. The user is the OneDrive's <em>primary</em> owner, and SharePoint won't delete the primary owner from the site's user list. The classic user profile page gets you past that:</p>
+
+<pre class="code"><span class="muted"># SharePoint admin center › More features › User profiles › Manage user profiles</span>
+<span class="muted"># find the user › menu › Manage site collection owners</span>
+
+<span class="muted"># 1. temporarily make YOURSELF the primary Administrator;</span>
+<span class="muted">#    remove the user from Site Collection Administrators › OK</span>
+
+<span class="muted"># 2. delete the stale entry from the site's user information list:</span>
+https://contoso-my.sharepoint.com/personal/alex_morgan_contoso_com1/<b>_layouts/15/people.aspx?MembershipGroupId=0</b>
+<span class="muted">#    select the user › Actions › Delete User from Site Collection</span>
+
+<span class="muted"># 3. back in Manage site collection owners: set the user as primary</span>
+<span class="muted">#    Administrator and Site Collection Administrator again › OK</span>
+<span class="muted">#    (the re-add writes the user's CURRENT ID)</span>
+
+<span class="muted"># 4. user signs out fully, waits a few minutes, tests in a private window</span>
+<span class="muted"># 5. remove yourself from the site admins</span></pre>
+
+<p>For a tenant owner who <em>can</em> run PowerShell, the equivalent is <span class="k">Remove-SPOUser</span> on the site followed by <span class="k">Set-SPOUser … -IsSiteCollectionAdmin $true</span>, with the same owner swap if the primary owner blocks the remove.</p>
+
+<div class="caveat">
+  <span class="cv-ico"><svg width="20" height="20" viewBox="0 0 20 20"><path d="M10 3l7 13H3z" fill="none" stroke="#A5690B" stroke-width="1.6" stroke-linejoin="round"/><path d="M10 8v4" stroke="#A5690B" stroke-width="1.6" stroke-linecap="round"/><circle cx="10" cy="14.4" r="1" fill="#A5690B"/></svg></span>
+  <div>
+    <h3>You just owned someone's OneDrive. Write it down.</h3>
+    <p>For a few minutes you were the primary owner of another person's personal files. Record when it started and ended in the ticket, confirm the user is back in, then remove yourself. If an older <span class="k">…_com</span> OneDrive (no suffix) still exists, check with the user before anyone copies files across. Some of what they're missing may be there.</p>
+  </div>
+</div>
+
+<h2 class="head"><span class="num">05</span>Preventing the next one</h2>
+<p class="sub">This is an identity-lifecycle problem showing up in SharePoint.</p>
+
+<table class="ref">
+  <tr><th>Habit</th><th>Why it helps</th></tr>
+  <tr><td>Restore deleted accounts instead of recreating them</td><td>A restore from deleted users keeps the original ID. A new account with the old UPN gets a new one.</td></tr>
+  <tr><td>Treat a numbered OneDrive URL as a flag</td><td>Check for the older site and for stale IDs before closing a rehire or "account rebuilt" ticket.</td></tr>
+  <tr><td>Keep the browser route in your runbook</td><td>Profile owner swap, <span class="k">people.aspx?MembershipGroupId=0</span>, and the mismatch diagnostic all work when CA blocks the management shell.</td></tr>
+</table>
+
+<div class="takeaway">
+  <p class="tag">The one-line model</p>
+  <p>A user who's listed as owner but still denied has a stale ID, not a missing permission. Re-adding them won't fix it. Clear the old entry from the site's user list (swap the primary owner first if you have to), then add them back so their current ID is stored.</p>
+</div>
+
+<div class="sources">
+<h2>Further reading</h2>
+<ul>
+  <li><a href="https://learn.microsoft.com/en-us/sharepoint/troubleshoot/sharing-and-permissions/fix-site-user-id-mismatch">Fix site user ID mismatch in SharePoint or OneDrive — Microsoft Learn</a><span>the diagnostic and the manual steps</span></li>
+  <li><a href="https://learn.microsoft.com/en-us/sharepoint/troubleshoot/administration/access-denied-sharepoint-error">"Access Denied" errors in SharePoint Online and OneDrive — Microsoft Learn</a><span>including "a user can't access their own OneDrive"</span></li>
+  <li><a href="https://techcommunity.microsoft.com/blog/microsoftmissioncriticalblog/sharepoint-and-onedrive-site-user-id-mismatch-explored/4496476">SharePoint and OneDrive Site User ID Mismatch Explored — Tech Community</a><span>how the stored ID is compared at sign-in</span></li>
+  <li><a href="/posts/token-protection.html">Why a stolen token dies on the wrong laptop — Ground Truth</a><span>token protection, and why the management shell gets blocked</span></li>
+</ul>
+</div>
+
+</div>
+</article>
+
+
+<div class="connect">
+<div class="row"><span class="lab">Filed under</span><a class="lk" href="/forensics/onedrive-preservation.html"><div class="t">Digital Forensics › OneDrive &amp; SharePoint preservation</div><div class="d">Browse this part of the knowledge base.</div></a></div>
+<div class="row"><span class="lab">Related</span><div class="grid2"><a class="lk" href="/posts/onedrive-deleted-restore-orphan.html"><div class="t">The OneDrive that comes back — then leaves again</div><div class="d">Digital Forensics · OneDrive &amp; SharePoint preservation</div></a><a class="lk" href="/posts/token-protection.html"><div class="t">Why a stolen token dies on the wrong laptop</div><div class="d">Identity · Token &amp; session security</div></a></div></div>
+</div>
+
+<section class="comments">
+  <div class="comments-head">
+    <h2>Comments</h2>
+    <p>Questions or corrections welcome. Sign in with GitHub to join the thread.</p>
+  </div>
+  <script src="https://giscus.app/client.js"
+    data-repo="iamrammudigina/blog-comments"
+    data-repo-id="R_kgDOT2hsvg"
+    data-category="Announcements"
+    data-category-id="DIC_kwDOT2hsvs4DDOrm"
+    data-mapping="pathname"
+    data-strict="0"
+    data-reactions-enabled="1"
+    data-emit-metadata="0"
+    data-input-position="bottom"
+    data-theme="light"
+    data-lang="en"
+    crossorigin="anonymous"
+    async>
+  </script>
+</section>
+
+<footer><div class="wrap">
+  <span>© 2026 Ram Mudigina · Ground Truth</span>
+  <span><a href="/">Home</a> · <a href="/forensics/">Forensics</a> · <a href="https://www.linkedin.com/in/ram-mudigina/">LinkedIn</a></span>
+</div></footer>
+
+
+<div class="pal-back" id="palBack">
+  <div class="pal-dialog" role="dialog" aria-label="Search field notes">
+    <div class="pal-top"><span class="ps">PS&gt;</span>
+      <input id="palInput" placeholder="Get-FieldNote -Match … (try: TAP, KQL, PIM)" autocomplete="off"></div>
+    <div class="pal-list" id="palList"></div>
+    <div class="pal-foot"><span>↑↓ navigate</span><span>↵ open</span><span>esc close</span></div>
+  </div>
+</div>
+<div class="progress" id="progress"></div>
+<script src="/assets/blueteam.js?v=29" defer></script>
+</body>
+</html>
